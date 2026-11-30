@@ -46,7 +46,8 @@ class PointCloudMapper(Node):
         bind_capture(self,'mapper')
         self.flight_fault = FlightSessionFault(self.id)
         bounds = json.loads(self.declare_parameter('bounds', '[]').value)
-        self.map = VoxelMap(bounds); self.belief = np.zeros(self.map.shape, np.float32); self.ego_cells = set(); self.poses = PoseHistory(); self.pending = deque(maxlen=8); self.sequence = 0; self.full_requested = False; self.last = -10.
+        limits = json.loads(self.declare_parameter('safety_flight_limits', 'null').value)
+        self.map = VoxelMap(bounds, flight_limits=limits); self.belief = np.zeros(self.map.shape, np.float32); self.ego_cells = set(); self.poses = PoseHistory(); self.pending = deque(maxlen=8); self.sequence = 0; self.full_requested = False; self.last = -10.
         q = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub = self.create_publisher(String, f'/drone_{self.id}/observation', q)
         self.surface_pub = self.create_publisher(PointCloud2, f'/drone_{self.id}/surface_hits', 10)

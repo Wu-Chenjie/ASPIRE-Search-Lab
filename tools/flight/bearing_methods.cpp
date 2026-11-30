@@ -24,6 +24,15 @@ bool FastExplorationManager::taskBearingRerank(const Eigen::Vector3d& pos,const 
   auto cost=[&](const Eigen::Vector3d& p,double y,racer_task::BearingCandidate& c){
     c.point=bearingArray(p);c.yaw=y;c.reachable=false;c.cost=0;
     if(!p.allFinite() || !std::isfinite(y) || !sdf_map_->isInBox(p) || sdf_map_->getOccupancy(p)!=SDFMap::FREE || sdf_map_->getInflateOccupancy(p)!=0)return;
+    if(c.review_view){
+      Eigen::Vector3i lo,hi;
+      sdf_map_->posToIndex((p-Eigen::Vector3d::Constant(.25)).eval(),lo);
+      sdf_map_->posToIndex((p+Eigen::Vector3d::Constant(.25)).eval(),hi);
+      for(int x=lo.x();x<=hi.x();++x)for(int y=lo.y();y<=hi.y();++y)for(int z=lo.z();z<=hi.z();++z){
+        Eigen::Vector3i cell(x,y,z);
+        if(!sdf_map_->isInMap(cell)||sdf_map_->getOccupancy(cell)!=SDFMap::FREE)return;
+      }
+    }
     std::vector<Eigen::Vector3d> path;c.cost=ViewNode::computeCost(pos,p,yaw[0],y,vel,yaw[1],path);
     if(path.size()<2 || !std::isfinite(c.cost) || c.cost<=0)return;
     c.path_length=0.;

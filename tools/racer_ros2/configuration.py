@@ -2,6 +2,7 @@
 import ast
 import math
 import operator
+import os
 from pathlib import Path
 from sys import float_info
 import yaml
@@ -175,6 +176,14 @@ def configuration(hello, output, template):
                 for key,value in execution_limits.items()}
     nodes=list(native_launch_nodes(output, hello['bounds'], hello['intrinsics'], limits, template, fleet_size,
         voxel_resolution=hello.get('voxel_resolution',.3), body_clearance=hello.get('body_clearance',.6)))
+    box_min_z,box_max_z=float(hello['flight_limits'][0]),float(hello['flight_limits'][1])
+    if hello.get('execution_safety') is True:
+        profile=hello.get('execution_safety_profile') or os.environ.get('ASPIRE_EXECUTION_SAFETY_PROFILE')
+        margin_z=.03 if profile=='sitl_frontier' else .25
+        starts_z=[float(s[2]) for s in hello['starts']]
+        if box_min_z+margin_z<min(starts_z) and max(starts_z)<box_max_z-margin_z and box_max_z-box_min_z>2.*margin_z+.2:
+            box_min_z+=margin_z
+            box_max_z-=margin_z
     for node in nodes:
         if node['executable']=='exploration_node':
             params=node['parameters']
@@ -198,8 +207,8 @@ def configuration(hello, output, template):
                 'search.feasible_time':bool(hello.get('feasible_time',False)),
                 **{'search.executor_'+k:float(v) for k,v in hello.get('motion_limits',{}).items()},
                 'manager.max_jerk':limits['jerk'],'manager.max_yawdot':limits['yaw_rate'],
-                'bspline.limit_ratio':1.,'sdf_map.box_min_z':hello['flight_limits'][0],
-                'sdf_map.box_max_z':hello['flight_limits'][1]})
+                'bspline.limit_ratio':1.,'sdf_map.box_min_z':box_min_z,
+                'sdf_map.box_max_z':box_max_z})
             node['remappings'] += [('/planning/execution_feedback',f'/baseline/feedback_{i}'),
                                    ('/planning/proposal_boundary',f'/baseline/boundary_{i}')]
     return nodes

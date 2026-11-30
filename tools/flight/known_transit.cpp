@@ -15,21 +15,43 @@ bool FastPlannerManager::planKnownTransit(const Eigen::Vector3d& start, const Ei
       !(pp_.max_vel_ > 0. && pp_.max_acc_ > 0. && pp_.max_jerk_ > 0. && pp_.max_yawdot_ > 0.))
     return false;
 
-  // Each short piece is covered by its entire voxel bounding box, including
-  // both sides of boundary ties. Any unknown or inflated cell rejects the shortcut.
+  // Check both the centerline and the full ExecutionCorridor safety ellipsoid
+  // (body ellipsoid + tracking margin) against measured free voxels. Any unknown,
+  // outside-map, or inflated cell rejects the straight-line shortcut.
+  const char* profile = std::getenv("ASPIRE_EXECUTION_SAFETY_PROFILE");
+  const double margin = (profile && std::string(profile) == "sitl_frontier") ? .03 : .25;
+  const double clearance = std::max(.50, task_inflation_);
+  const Eigen::Vector3d radii(clearance + margin, clearance + margin, .30 + margin);
+  if (!sdf_map_->isInBox(start) || !sdf_map_->isInBox(goal)) return false;
   const int pieces = static_cast<int>(std::ceil(distance / (.5 * resolution)));
+  const Eigen::Vector3d half_voxel = Eigen::Vector3d::Constant(.5 * resolution);
   for (int i = 0; i < pieces; ++i) {
-    Eigen::Vector3d a = start + delta * (double(i) / pieces);
-    Eigen::Vector3d b = start + delta * (double(i + 1) / pieces);
+    const Eigen::Vector3d a = start + delta * (double(i) / pieces);
+    const Eigen::Vector3d b = start + delta * (double(i + 1) / pieces);
+    const Eigen::Vector3d low = a.cwiseMin(b), high = a.cwiseMax(b);
     Eigen::Vector3i lo, hi;
-    sdf_map_->posToIndex(a.cwiseMin(b).array() - 1e-8, lo);
-    sdf_map_->posToIndex(a.cwiseMax(b).array() + 1e-8, hi);
+    sdf_map_->posToIndex(low.array() - 1e-8, lo);
+    sdf_map_->posToIndex(high.array() + 1e-8, hi);
     for (int x = lo.x(); x <= hi.x(); ++x)
       for (int y = lo.y(); y <= hi.y(); ++y)
         for (int z = lo.z(); z <= hi.z(); ++z) {
           Eigen::Vector3i cell(x, y, z);
           if (!sdf_map_->isInBox(cell) || sdf_map_->getOccupancy(cell) != SDFMap::FREE ||
               sdf_map_->getInflateOccupancy(cell) != 0) return false;
+        }
+    sdf_map_->posToIndex(low - radii - Eigen::Vector3d::Constant(1e-8), lo);
+    sdf_map_->posToIndex(high + radii + Eigen::Vector3d::Constant(1e-8), hi);
+    for (int x = lo.x(); x <= hi.x(); ++x)
+      for (int y = lo.y(); y <= hi.y(); ++y)
+        for (int z = lo.z(); z <= hi.z(); ++z) {
+          const Eigen::Vector3i cell(x, y, z);
+          Eigen::Vector3d center;
+          sdf_map_->indexToPos(cell, center);
+          const Eigen::Vector3d outside =
+              (low - (center + half_voxel)).cwiseMax((center - half_voxel) - high).cwiseMax(0.);
+          if (outside.cwiseQuotient(radii).squaredNorm() < 1. &&
+              (!sdf_map_->isInMap(cell) || sdf_map_->getOccupancy(cell) != SDFMap::FREE))
+            return false;
         }
   }
 

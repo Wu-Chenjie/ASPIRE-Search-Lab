@@ -19,7 +19,7 @@ from std_msgs.msg import String, Float64MultiArray
 from core.exploration.decentralized import fused_execution_lease, MapReplica
 from core.planning.execution_safety import (
     EXECUTION_DELAY_BUDGET, MAX_MAP_AGE, REACTION_HORIZON, RECHECK_PERIOD,
-    TRACKING_MARGIN, TRACKING_BRAKE_TRIGGER, ExecutionCorridor, NativeSafetyMap,
+    SITL_FRONTIER_PADDING_M, TRACKING_MARGIN, TRACKING_BRAKE_TRIGGER, ExecutionCorridor, NativeSafetyMap,
     certified_brake, certified_stopped_reference, certified_terminal_hold,
     reference_step_distance, relaxed_sitl_execution, frontier_sitl_execution, static_reference_jump_limit,
     stopping_reserve, tracking_brake_trigger,
@@ -89,7 +89,8 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
         # then scan at the requested start height. Both maps use real depth.
         levels=json.loads(self.declare_parameter('bootstrap_altitudes','[]').value)
         min_height = float(self.safety_replica.map.flight_limits[0]) if self.safety_enabled else .7
-        self.bootstrap_heights=levels or [max(min_height,self.ref[2]-.45),float(self.ref[2])]
+        safe_min = min(float(self.ref[2]), min_height + (SITL_FRONTIER_PADDING_M if frontier_sitl_execution() else TRACKING_MARGIN)) if self.safety_enabled else min_height
+        self.bootstrap_heights=levels or [max(safe_min,self.ref[2]-.45),float(self.ref[2])]
         if (not 1<=len(self.bootstrap_heights)<=12 or not np.isfinite(self.bootstrap_heights).all()
                 or min(self.bootstrap_heights)<min_height or abs(self.bootstrap_heights[-1]-self.bootstrap_target[2])>1e-6):
             raise ValueError('Invalid declared bootstrap scan heights')

@@ -62,7 +62,9 @@ def test_scene_bundle_adapts_custom_start_height_ceiling_and_multi_person_truth(
     config = json.loads((out / "runtime.json").read_text())
     validate_flight_scene(out, config)
     assert config["racer_flight_limits"] == [0.7, 2.2]
-    assert config["bootstrap_altitudes"] == [0.85, 1.75, 1.3]
+    assert config["bootstrap_altitudes"] == [0.95, 1.75, 1.3]
+    lo, hi = config["racer_flight_limits"]
+    assert all(lo + 0.25 <= z <= hi - 0.25 for z in config["bootstrap_altitudes"])
     truth = json.loads((out / "evaluation-truth.json").read_text())
     assert len(truth["people"]) == 2 and truth["people"][1]["position"] == [2.0, 1.0, 2.0]
 

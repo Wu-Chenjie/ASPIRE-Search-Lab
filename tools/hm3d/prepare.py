@@ -142,8 +142,13 @@ def convert(source, out, models, static=False, source_start=None):
     base.write(basepath)
     cfg = json.loads((out/'runtime.json').read_text())
     cfg['vehicles'][0]['spawn'] = [*start[:2], initial[2]+.02]
+    safe_lo, safe_hi = .95, upper - .25
+    boot = [h for h in (round(max(safe_lo, float(start[2]) - .3), 6),
+                        round(min(safe_hi, float(start[2]) + .3), 6))
+            if abs(h - float(start[2])) > 1e-6 and safe_lo <= h <= safe_hi]
+    boot.append(float(start[2]))
     cfg.update(research_planner='racer_ros2', native_frame_source='mapper_observation', racer_planning_scale=.5,
-               racer_flight_limits=[.7, upper], bootstrap_altitudes=[1.2, min(1.8, upper), 1.5],
+               racer_flight_limits=[.7, upper], bootstrap_altitudes=boot,
                control_timing_diagnostics=True, performance_profile='consistent', layout=source.stem,
                motion_limits=dict(speed=1., acceleration=1.2, jerk=4., yaw_rate=.9),
                racer_planning_limits=dict(speed=.3, acceleration=.4, jerk=4., yaw_rate=.325), racer_min_time=False, racer_feasible_time=True, recover_frontiers=True)

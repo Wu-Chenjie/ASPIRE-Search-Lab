@@ -11,8 +11,10 @@ def apply(core):
     text=replace_once(header.read_text(),
         'const Vector3d& acc, const Vector3d& yaw);',
         'const Vector3d& acc, const Vector3d& yaw, bool settled = false);')
-    header.write_text(inc+replace_once(text, 'private:\n', '''private:
-  double frontier_step_radius_;
+    header.write_text(inc+replace_once(text, 'private:\n', '''public:
+  double frontierStepRadius() const { return frontier_step_radius_; }
+private:
+  double frontier_step_radius_ = .50;
   aspire_steps::ReplacementHistory frontier_step_history_;
 '''))
     f=core/'src/exploration_manager/fast_exploration_manager.cpp'
@@ -64,9 +66,11 @@ def apply(core):
       alternatives.insert(alternatives.end(), ed_->n_points_.front().begin(), ed_->n_points_.front().end());
       headings.insert(headings.end(), n_yaws.front().begin(), n_yaws.front().end());
     }
+    const char* safety_profile = std::getenv("ASPIRE_EXECUTION_SAFETY_PROFILE");
+    const double step_pad = (safety_profile && std::string(safety_profile) == "sitl_frontier") ? 0. : .15;
     const auto observation = aspire_steps::refine(*sdf_map_, *frontier_finder_->percep_utils_,
         pos, yaw[0], tour_point, tour_yaw, alternatives, headings, ed_->frontiers_[next_frontier],
-        ed_->averages_[next_frontier], Vector3d(frontier_step_radius_, frontier_step_radius_, .30),
+        ed_->averages_[next_frontier], Vector3d(frontier_step_radius_ + step_pad, frontier_step_radius_ + step_pad, .30 + step_pad),
         ViewNode::vm_, ViewNode::yd_);
     const bool candidate = observation.source != aspire_steps::Source::None;
     prefer_observation = candidate && frontier_step_history_.accept(
@@ -111,14 +115,19 @@ def apply(core):
         fd_->start_yaw_, live_execution_ && task_stop_and_plan_ && fd_->static_state_);''')
     at='  // Last observed, previously authorized roots'
     f.write_text(inc+replace_once(text,at,'''  if(aspire_steps::enabled()) {
+    const char* safety_profile = std::getenv("ASPIRE_EXECUTION_SAFETY_PROFILE");
+    const double step_pad = (safety_profile && std::string(safety_profile) == "sitl_frontier") ? 0. : .15;
+    const double step_xy = expl_manager_->frontierStepRadius() + step_pad;
+    const Eigen::Vector3d step_radii(step_xy, step_xy, .30 + step_pad);
     auto eligible = [&](const Eigen::Vector3d& p) {
-      return task_np_policy_.eligible({p.x(),p.y(),p.z()},root,now);
+      return task_np_policy_.eligible({p.x(),p.y(),p.z()},root,now) &&
+             aspire_steps::measuredLeg(*map,p,p,step_radii,map->getResolution());
     };
     auto goal = aspire_steps::recoveryRetreat(task_np_breadcrumbs_,task_np_policy_.attempts(),
         [&](const Eigen::Vector3d& p) {
           // A certified prefix can stop less than one frontier step from its start.
           return task_np_policy_.eligible({p.x(),p.y(),p.z()},root,now,.5*map->getResolution()) &&
-                 map->getOccupancy(p)==SDFMap::FREE && map->getInflateOccupancy(p)==0;
+                 aspire_steps::measuredLeg(*map,p,p,step_radii,map->getResolution());
         });
     const bool retreat = goal.has_value();
     double heading = fd_->start_yaw_[0];

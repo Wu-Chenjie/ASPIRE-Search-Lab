@@ -11,16 +11,16 @@ bool FastExplorationFSM::taskReturnTick() {
   const double now=racer_ros::Time::now().toSec();
   // Only change missions at a stopped planning boundary. A proposal awaiting
   // authorization or an aircraft still executing a segment keeps ownership.
-  if(state_==PLAN_TRAJ && live_execution_ && task_stop_and_plan_ && task_no_path_recovery_ &&
+  if(state_==PLAN_TRAJ && live_execution_ && task_stop_and_plan_ &&
       (executed_id_<0 || executed_done_)) {
-    if(!task_return_.started() && task_np_policy_.stalled(now)) {
+    if(!task_return_.started() && task_no_path_recovery_ && task_np_policy_.stalled(now)) {
       const auto& home=fd_->start_pos_;
       task_return_.begin({home.x(),home.y(),home.z()},true);
       fd_->go_back_=true;
       taskReturnLog("stalled_search_return_started");
     } else if(task_return_.blockIfStalled(now)) {
       taskReturnLog("no_authorized_return_route");
-      task_return_blocked_pub_.publish(std_msgs::Empty());
+      if(task_return_blocked_pub_.p)task_return_blocked_pub_.publish(std_msgs::Empty());
       transitState(FINISH,"return blocked");
       return true;
     }
@@ -34,6 +34,7 @@ bool FastExplorationFSM::taskReturnTick() {
       {fd_->odom_pos_.x(),fd_->odom_pos_.y(),fd_->odom_pos_.z()},fresh)) {
     if(task_return_.state()==racer_task::ReturnPolicy::State::returned) {
       taskReturnLog("home_pose_and_execution_complete");
+      if(task_return_completed_pub_.p)task_return_completed_pub_.publish(std_msgs::Empty());
       transitState(FINISH,"verified return");
     } else {
       const auto& h=task_return_.home();

@@ -21,3 +21,10 @@ def test_bounded_profile_keeps_safety_and_explicit_fallback(tmp_path):
     assert results[0]['motion_limits']==dict(speed=1.,acceleration=1.2,jerk=4.,yaw_rate=.9)
     assert results[0]['fleet_starts']==results[1]['fleet_starts']
     assert results[0]['bounds']==results[1]['bounds']
+    assert p['sdf_map.box_min_z']==cfg['racer_flight_limits'][0]
+    assert p['sdf_map.box_max_z']==cfg['racer_flight_limits'][1]
+    safe_out=tmp_path/'safe';safe_out.mkdir()
+    safe_cfgs=configuration(dict(hello,execution_safety=True),safe_out,root/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml')
+    sp=next(c['parameters'] for c in safe_cfgs if c['executable']=='exploration_node')
+    assert sp['sdf_map.box_min_z']==cfg['racer_flight_limits'][0]+.25
+    assert sp['sdf_map.box_max_z']==cfg['racer_flight_limits'][1]-.25

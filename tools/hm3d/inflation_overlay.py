@@ -32,4 +32,7 @@ def apply(core):
       }
   // ESDF must include the same changed inflation target.
   md_->local_bound_min_=target_min;md_->local_bound_max_=target_max;
-''' +s[end:];p.write_text(s)
+''' +s[end:]
+    s=s.replace('if (pt_w[2] < 0.2) continue;','if (pt_w[2] < mp_->ground_height_ + 0.2) continue;')
+    assert s.count('mp_->ground_height_ + 0.2') == 2
+    p.write_text(s)

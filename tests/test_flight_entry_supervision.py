@@ -47,7 +47,7 @@ def harness(tmp_path, monkeypatch):
     clock = NS(wall=0., sim=0., active=True)
     state = NS(clock=clock, children={}, subscriptions={}, mandatory_exit=None, user_stop=False,
                png_fails=False, png_attempts=0, snapshot_fails=False, viewer_config_fails=False,
-               flight_fault=None, safety_fault=None, return_blocked=False, odometry_at=40., takeoff_at=70.)
+               flight_fault=None, safety_fault=None, return_blocked=False, return_completed=False, odometry_at=40., takeoff_at=70.)
 
     def sleep(seconds):
         clock.wall += seconds
@@ -93,6 +93,8 @@ def harness(tmp_path, monkeypatch):
             state.children[state.mandatory_exit].returncode = 3
         if state.return_blocked and flying:
             state.subscriptions['/baseline/return_blocked_0'](NS())
+        if state.return_completed and flying:
+            state.subscriptions['/baseline/return_completed_0'](NS())
         clock.sim += 5.
 
     def transform():
@@ -455,3 +457,17 @@ def test_default_run_skips_debug_evidence_and_warns_only_on_post_budget_cleanup(
         '/drone_0/rgb/image', '/drone_0/depth/image',
         '/drone_0/rgb/camera_info', '/drone_0/depth/camera_info',
         '/search/perception_timing'))
+
+
+def test_verified_return_completion_ends_run_cleanly_before_budget(harness, monkeypatch):
+    monkeypatch.setenv('RACER_EXECUTION_SAFETY', '1')
+    harness.return_completed = True
+    result = harness.launch(seconds=10_000.)
+    assert result['error'] is None
+    assert result['mission_completed'] is True
+    assert result['no_path_recovery'] is True
+    assert result['last']['return_completed']['reason'] == 'home_pose_and_execution_complete'
+    assert result['budget_end_sim'] == harness.takeoff_at
+    runtime = json.loads((harness.output / 'runtime.json').read_text())
+    assert runtime['racer_min_time'] is False
+    assert runtime['racer_feasible_time'] is True

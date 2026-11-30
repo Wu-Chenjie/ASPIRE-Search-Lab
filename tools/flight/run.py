@@ -223,6 +223,11 @@ def main():
             max_sim_to_wall_rate=1.,check_clock='monotonic_wall_upper_bound_at_rtf_le_1')
     if a.performance=='bounded-fast' or a.recover_no_path or (execution_safety and len(cfg['vehicles'])==1):
         a.stop_and_plan=True
+    if execution_safety and len(cfg['vehicles'])==1:
+        a.recover_no_path=True
+        if not a.static_guidance_settings and 'racer_min_time' not in cfg and 'min_time' not in cfg:
+            cfg['racer_min_time']=False
+            cfg.setdefault('racer_feasible_time',True)
     cfg.update(bearing_bias=a.bearing_bias,confirmation_mode=a.confirmation_mode or ('strict' if a.active_confirmation else 'legacy'),review_continuation=a.review_continuation,map_delay_fixture=a.map_delay_fixture,execution_safety=execution_safety,active_confirmation=a.active_confirmation,active_review=a.active_review and not a.no_perception,stop_and_plan=a.active_review or a.stop_and_plan,no_path_recovery=a.recover_no_path,vertical_samples=a.vertical_samples,recover_frontiers=a.active_review or a.stop_and_plan)
     if os.environ.get('ASPIRE_NATIVE_MAP_DIRECT_DDS')=='1' or cfg.get('native_frame_source')=='mapper_dds':
         if execution_safety and len(cfg['vehicles'])==1 and os.environ.get('RACER_RECORD_INPUT')!='1':
@@ -387,7 +392,7 @@ def main():
     except OSError as error:
         warn('telemetry_write',error)
         evidence=None
-    started=time.monotonic();counts={};last={};previous=None;path=0.;max_z=0.;last_log=-1.;failure=None;mission_failure=None;budget_exhausted=False;budget_end_sim=0.;bootstrap_watchdog=BootstrapTrackingWatchdog();deferred_started=False
+    started=time.monotonic();counts={};last={};previous=None;path=0.;max_z=0.;last_log=-1.;failure=None;mission_failure=None;mission_completed=False;budget_exhausted=False;budget_end_sim=0.;bootstrap_watchdog=BootstrapTrackingWatchdog();deferred_started=False
     def record(kind,row):
         counts[kind]=counts.get(kind,0)+1;last[kind]=row
         if evidence is not None and 'telemetry_write' not in diagnostics:
@@ -403,9 +408,16 @@ def main():
             warn(kind+'_telemetry',error)
             return
         record(kind,row)
-    if a.recover_no_path:
+    if a.recover_no_path or cfg['stop_and_plan']:
         node.create_subscription(Empty,'/baseline/return_blocked_0',
             lambda _:record('return_blocked',{'reason':'no_authorized_return_route'}),
+            QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    if len(cfg['vehicles']) == 1:
+        node.create_subscription(Empty,'/baseline/return_completed_0',
+            lambda _:record('return_completed',{
+                'reason':'home_pose_and_execution_complete',
+                'sim_s':node.get_clock().now().nanoseconds*1e-9,
+            }),
             QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
     def odom(m):
         nonlocal previous,path,max_z,last_log
@@ -566,6 +578,9 @@ def main():
             if 'return_blocked' in last:
                 mission_failure=mission_failure or 'Return blocked: no authorized route home'
                 break
+            if 'return_completed' in last:
+                mission_completed=True
+                break
             if not rclpy.ok():raise KeyboardInterrupt
             startup_error=startup_watchdog.observe(budget_end_sim,elapsed,last.get('estimated_odometry'),
                                                    last.get('flight',{}),last.get('execution',{}))
@@ -642,7 +657,7 @@ def main():
         unexpected_exits.extend(x for x in abnormal if x['pid'] not in observed_exits)
         critical=[x for x in abnormal if x['name'] not in OPTIONAL_PROCESSES]
         if critical and failure is None:
-            if budget_exhausted:
+            if budget_exhausted or mission_completed:
                 warn('cleanup_abnormal_exit', json.dumps(critical))
             else:
                 failure='Owned process abnormal exit during cleanup: '+json.dumps(critical)
@@ -660,7 +675,7 @@ def main():
                 (out/'cores').mkdir(exist_ok=True);shutil.move(str(core),str(out/'cores/core'))
             except OSError as error:
                 warn('core_archive',error)
-        report=dict(gazebo_shutdown_guard=guard_report,cpu_profile=cpu_profile.report(),startup=startup_watchdog.report(),deferred_graph_started=deferred_started,registry_cue_fixture=registry_fixture.report() if registry_fixture else None,bearing_bias=a.bearing_bias,confirmation_mode=cfg['confirmation_mode'],review_continuation=a.review_continuation,map_delay_fixture=a.map_delay_fixture,map_delay_state=map_delay.state if map_delay else None,map_delay_brake_seen=map_delay.brake_seen if map_delay else None,execution_safety=cfg['execution_safety'],fault_injection=a.fault_injection,fault_fixture_state=fault.state if fault else None,px4_build=str(build),requested_sim_real_time_factor=requested_rtf,effective_sim_real_time_factor=rtf,harness_wall_watchdog_seconds=a.wall_watchdog_seconds,scope='PX4 SITL dynamics, EKF2 estimated odometry, original guarded executor and native RACER FSM; GNSS-aided simulation, not indoor localization acceptance',wall_s=time.monotonic()-started,budget_clock=a.budget_clock,budget_seconds=a.seconds,budget_end_sim=budget_end_sim,counts=counts,last=last,estimated_path_m=path,max_estimated_height_m=max_z,error=failure,unexpected_exits=unexpected_exits,cleanup=cleanup,layout=a.layout,performance_profile=a.performance,negative=a.negative,active_confirmation=a.active_confirmation,active_review=cfg['active_review'],stop_and_plan=cfg['stop_and_plan'],no_path_recovery=a.recover_no_path,record_video=a.record_video,flight_fixture=os.environ.get('RACER_FLIGHT_FIXTURE','none'),no_perception=a.no_perception,detector=a.detector,detector_python_path=a.detector_python_path,segmentation_weights_sha256=weights_sha256,vertical_samples=a.vertical_samples,prepared_scene=str(a.prepared) if a.prepared else None,captured_pairs=frame_count,code_sha256=source_hashes,native_binary_sha256=native_hash,px4_binary_sha256=evidence_hash(binary,'px4_binary_hash'))
+        report=dict(gazebo_shutdown_guard=guard_report,cpu_profile=cpu_profile.report(),startup=startup_watchdog.report(),deferred_graph_started=deferred_started,registry_cue_fixture=registry_fixture.report() if registry_fixture else None,bearing_bias=a.bearing_bias,confirmation_mode=cfg['confirmation_mode'],review_continuation=a.review_continuation,map_delay_fixture=a.map_delay_fixture,map_delay_state=map_delay.state if map_delay else None,map_delay_brake_seen=map_delay.brake_seen if map_delay else None,execution_safety=cfg['execution_safety'],fault_injection=a.fault_injection,fault_fixture_state=fault.state if fault else None,px4_build=str(build),requested_sim_real_time_factor=requested_rtf,effective_sim_real_time_factor=rtf,harness_wall_watchdog_seconds=a.wall_watchdog_seconds,scope='PX4 SITL dynamics, EKF2 estimated odometry, original guarded executor and native RACER FSM; GNSS-aided simulation, not indoor localization acceptance',wall_s=time.monotonic()-started,budget_clock=a.budget_clock,budget_seconds=a.seconds,budget_end_sim=budget_end_sim,mission_completed=mission_completed,counts=counts,last=last,estimated_path_m=path,max_estimated_height_m=max_z,error=failure,unexpected_exits=unexpected_exits,cleanup=cleanup,layout=a.layout,performance_profile=a.performance,negative=a.negative,active_confirmation=a.active_confirmation,active_review=cfg['active_review'],stop_and_plan=cfg['stop_and_plan'],no_path_recovery=a.recover_no_path,record_video=a.record_video,flight_fixture=os.environ.get('RACER_FLIGHT_FIXTURE','none'),no_perception=a.no_perception,detector=a.detector,detector_python_path=a.detector_python_path,segmentation_weights_sha256=weights_sha256,vertical_samples=a.vertical_samples,prepared_scene=str(a.prepared) if a.prepared else None,captured_pairs=frame_count,code_sha256=source_hashes,native_binary_sha256=native_hash,px4_binary_sha256=evidence_hash(binary,'px4_binary_hash'))
         report['effective_harness_wall_watchdog_seconds'] = wall_watchdog_seconds
         report['detector_manifest_sha256'] = manifest_sha256
         report['requested_cpu_profile']=requested_cpu_profile

@@ -64,3 +64,9 @@ def test_frontier_steps_run_after_bearing_on_settled_exploration_only(tmp_path):
     planner_mgr = (out / 'src/racer_core/src/plan_manage/planner_manager.cpp').read_text()
     assert 'start = {start_pt, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};' in planner_mgr
     assert 'while ((task_hard_rest_ || task_moving_c2_boundary_ || fixed_return) && point_set.size() < 5 && ts > 1e-3)' in planner_mgr
+    assert 'const Eigen::Vector3d radii(clearance + margin, clearance + margin, .30 + margin);' in planner_mgr
+    sdf_map = (out / 'src/racer_core/src/plan_env/sdf_map.cpp').read_text()
+    assert sdf_map.count('if (pt_w[2] < mp_->ground_height_ + 0.2) continue;') == 2
+    assert '"/baseline/return_completed_"' in fsm
+    assert 'if(task_return_completed_pub_.p)task_return_completed_pub_.publish(std_msgs::Empty());' in fsm
+    assert 'if (task_stop_and_plan_ && live_execution_) { fd_->start_vel_.setZero(); fd_->avoid_collision_ = false; }' in fsm

@@ -245,7 +245,7 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                                      static_moving_c2=self.static_moving_c2,static_c2_lead_s=self.config.get('static_c2_lead_s',-1.),
                                      static_weak_enabled=self.config.get('static_weak_enabled',False),static_weak_trajectory_s=self.config.get('static_weak_trajectory_s',-1.),
                                      static_weak_extra_cost=self.config.get('static_weak_extra_cost',-1.),static_weak_extra_path_m=self.config.get('static_weak_extra_path_m',-1.),
-                                     static_event_min_interval_s=self.config.get('static_event_min_interval_s',-1.),static_guidance_budget=self.config.get('static_guidance_budget'),execution_safety=self.safety_enabled,review_continuation=self.config.get('review_continuation',False),review_max_segments=self.config.get('review_max_segments',3),
+                                     static_event_min_interval_s=self.config.get('static_event_min_interval_s',-1.),static_guidance_budget=self.config.get('static_guidance_budget'),execution_safety=self.safety_enabled,execution_safety_profile=self.config.get('execution_safety_profile'),review_continuation=self.config.get('review_continuation',False),review_max_segments=self.config.get('review_max_segments',3),
                                      review_max_duration_s=self.config.get('review_max_duration_s',60.),review_max_path_m=self.config.get('review_max_path_m',6.),
                                      review_observation_hold_s=self.config.get('review_observation_hold_s',5.),
                                      vertical_samples=self.config.get('vertical_samples',False),frame_source=self.config.get('native_frame_source','independent_depth_callback')))

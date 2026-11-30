@@ -46,3 +46,12 @@ def test_evaluate_handles_unlocalized_tracks_and_multi_person_heights(tmp_path):
     report = evaluate(tmp_path)
     assert report['evaluator_ground_truth_people_total'] == 2
     assert report['confirmation_policy'] == 'registry'
+    assert report['mission_completed'] is False
+    assert report['return_completed_wall_s'] is None
+    result['mission_completed'] = True
+    (tmp_path / 'result.json').write_text(json.dumps(result))
+    rows.append(dict(kind='return_completed', wall_s=42.5, data=dict(reason='home_pose_and_execution_complete', sim_s=40.)))
+    (tmp_path / 'telemetry.jsonl').write_text('\n'.join(map(json.dumps, rows)) + '\n')
+    report = evaluate(tmp_path)
+    assert report['mission_completed'] is True
+    assert report['return_completed_wall_s'] == 42.5

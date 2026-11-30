@@ -34,13 +34,14 @@ def align_launch_bounds(bounds, start, grid):
 
 def _bootstrap_altitudes(start_z, flight_limits):
     lo, hi = flight_limits
+    safe_lo, safe_hi = lo + TRACKING_MARGIN, hi - TRACKING_MARGIN
     levels = []
-    if start_z - lo > 1e-6:
-        low = round(max(lo, start_z - .45), 6)
+    if start_z - safe_lo > 1e-6:
+        low = round(max(safe_lo, start_z - .45), 6)
         if low < start_z - 1e-6:
             levels.append(low)
-    if hi - start_z > 1e-6:
-        high = round(min(hi, start_z + .45), 6)
+    if safe_hi - start_z > 1e-6:
+        high = round(min(safe_hi, start_z + .45), 6)
         if high > start_z + 1e-6:
             levels.append(high)
     levels.append(float(start_z))

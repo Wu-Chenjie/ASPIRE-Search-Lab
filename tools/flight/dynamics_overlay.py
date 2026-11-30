@@ -97,4 +97,4 @@ def apply(core):
         info->duration_=pos.getTimeSum();info->start_pos_=pos.evaluateDeBoorT(0.);
       }
     }
-''');s=replace_once(s,'        fd_->start_vel_ = fd_->odom_vel_;','        if (task_stop_and_plan_ && live_execution_) fd_->start_vel_.setZero();\n        else fd_->start_vel_ = fd_->odom_vel_;');p.write_text(s)
+''');s=replace_once(s,'        fd_->start_vel_ = fd_->odom_vel_;','        if (task_stop_and_plan_ && live_execution_) { fd_->start_vel_.setZero(); fd_->avoid_collision_ = false; }\n        else fd_->start_vel_ = fd_->odom_vel_;');p.write_text(s)
