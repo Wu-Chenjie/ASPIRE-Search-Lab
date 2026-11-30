@@ -47,7 +47,8 @@ def harness(tmp_path, monkeypatch):
     clock = NS(wall=0., sim=0., active=True)
     state = NS(clock=clock, children={}, subscriptions={}, mandatory_exit=None, user_stop=False,
                png_fails=False, png_attempts=0, snapshot_fails=False, viewer_config_fails=False,
-               flight_fault=None, safety_fault=None, return_blocked=False, return_completed=False, odometry_at=40., takeoff_at=70.)
+               flight_fault=None, safety_fault=None, return_blocked=False, return_completed=False, odometry_at=40., takeoff_at=70.,
+               telemetry_burst=False)
 
     def sleep(seconds):
         clock.wall += seconds
@@ -74,6 +75,16 @@ def harness(tmp_path, monkeypatch):
         state.subscriptions['/drone_0/view_execution'](NS(data=json.dumps(dict(
             ready=False, reason='initial_yaw_scan', time=sim, tracking_error=.8,
             safety_fault=state.safety_fault if 45. <= sim < 65. else None))))
+        if state.telemetry_burst:
+            execution = state.subscriptions['/drone_0/view_execution']
+            execution(NS(data=json.dumps(dict(ready=False, reason='initial_yaw_scan',
+                                             time=sim, safety_fault=None))))
+            execution(NS(data=json.dumps(dict(ready=False, reason='tracking_view',
+                                             time=sim, safety_fault=None))))
+            tracks = {'counts': {'visually_confirmed_track_records': 1}, 'tracks': [
+                {'id': 1, 'state': 'confirmed', 'xyz': [1, 2, 3], 'bearing': {'direction': [1, 0, 0]}}
+            ]}
+            state.subscriptions['/search/tracks'](NS(data=json.dumps(tracks)))
         if state.odometry_at is not None and sim>=state.odometry_at:
             header = NS(stamp=NS(sec=int(sim), nanosec=0), frame_id='map')
             state.subscriptions['/drone_0/estimated_odometry'](NS(header=header, pose=NS(pose=NS(
@@ -285,6 +296,30 @@ def test_preserves_explicit_wall_watchdog(harness):
     result = harness.result()
     assert result['error'] == 'Explicit wall watchdog exceeded'
     assert not result['deferred_graph_started']
+
+
+@pytest.mark.parametrize('compact', [False, True])
+def test_routine_evidence_samples_repeats_but_keeps_transitions(harness, compact):
+    harness.telemetry_burst = True
+    result = harness.launch(*(['--compact-evidence'] if compact else []))
+    with (harness.output/'telemetry.jsonl').open() as log:
+        rows = [json.loads(line) for line in log]
+    execution = [row for row in rows if row['kind'] == 'execution']
+    tracks = next(row['data'] for row in rows if row['kind'] == 'tracks')
+
+    assert result['evidence_mode'] == ('compact' if compact else 'full')
+    assert ('/uav0/search/person_records' in harness.subscriptions) is not compact
+    assert '/search/target_summary' in harness.subscriptions
+    assert result['counts']['execution'] == 48
+    assert len(execution) == (32 if compact else 48)
+    assert sum(row['data']['reason'] == 'tracking_view' for row in execution) == 16
+    assert tracks == result['last']['tracks']
+    assert tracks['tracks'][0]['xyz'] == [1, 2, 3]
+    assert ('bearing' in tracks['tracks'][0]) is not compact
+    assert tracks['counts']['visually_confirmed_track_records'] == 1
+    assert ('--compact' in harness.children['evaluation'].args) == compact
+    startup = (harness.output/'px4_1/startup.sh').read_text()
+    assert ('param set SDLOG_MODE -1' in startup) == compact
 
 
 def test_blocked_return_ends_run_as_failure_and_cleans_up(harness):

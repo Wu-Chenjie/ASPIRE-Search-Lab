@@ -66,7 +66,13 @@ mkdir "$out"
 cd "$repo"
 python3 -B -m tools.flight.build_gazebo_guard "$out/gazebo-guard"
 export RACER_GZ_SHUTDOWN_GUARD="$out/gazebo-guard/libgz_sensor_stop_guard.so"
-python3 -B -m tools.scenarios.depot07 --assets "$assets" --output "$out/scene" --camera-fps "${ASPIRE_CAMERA_FPS:-60}"
+scene_evidence_args=()
+flight_evidence_args=()
+if [[ "${ASPIRE_FULL_EVIDENCE:-0}" != 1 ]]; then
+    scene_evidence_args+=(--link-meshes)
+    flight_evidence_args+=(--compact-evidence)
+fi
+python3 -B -m tools.scenarios.depot07 --assets "$assets" --output "$out/scene" --camera-fps "${ASPIRE_CAMERA_FPS:-60}" "${scene_evidence_args[@]}"
 
 printf 'RViz during the run: http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale\n'
 printf 'Launch log: %s\n' "$out/launch.log"
@@ -75,7 +81,7 @@ timeout -s INT -k 45s 770s python3 -B -m tools.flight.run \
     --prepared "$out/scene" --output "$out/run" \
     --external /planner/external --px4-build /opt/aspire/build/px4-sitl \
     --confirmation-mode registry \
-    "${detector_args[@]}" \
+    "${detector_args[@]}" "${flight_evidence_args[@]}" \
     --stop-and-plan --recover-no-path --bearing-bias --rviz --sim-real-time-factor "${ASPIRE_SIM_REAL_TIME_FACTOR:-0.42}" \
     --min-rgb-period-s "${ASPIRE_MIN_RGB_PERIOD_S:-0.016666666}" --map-projection-stride "${ASPIRE_MAP_PROJECTION_STRIDE:-4}" \
     --budget-clock sim --seconds 180 --wall-watchdog-seconds 700 \

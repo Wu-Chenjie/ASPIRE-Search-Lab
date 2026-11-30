@@ -31,7 +31,7 @@ def south_map_bound(floor_edge, start_y, grid):
     return hover_edge - full_cells * grid.resolution
 
 
-def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS):
+def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS, *, link_meshes=False):
     if not math.isfinite(camera_fps) or camera_fps <= 0:
         raise ValueError("camera_fps must be finite and positive")
     assets = assets.resolve()
@@ -105,7 +105,14 @@ def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS):
 
         staged = Path(workspace) / "prepared"
         staged.mkdir()
-        shutil.copytree(assets / "models", staged / "models")
+
+        def stage_asset(source, target):
+            if link_meshes and "meshes" in Path(source).relative_to(assets / "models").parts[:-1]:
+                Path(target).symlink_to(source)
+            else:
+                shutil.copy2(source, target)
+
+        shutil.copytree(assets / "models", staged / "models", copy_function=stage_asset)
         world_target = staged / "scene.sdf"
         vehicle_target = staged / "models/aspire_r01/model.sdf"
         world_doc.write(world_target, encoding="utf-8", xml_declaration=True)
@@ -137,8 +144,9 @@ def main():
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--camera-fps", type=float, default=DEFAULT_CAMERA_FPS)
+    parser.add_argument("--link-meshes", action="store_true", help="Reference mesh files in the verified asset pack")
     args = parser.parse_args()
-    prepare(args.assets, args.output, args.camera_fps)
+    prepare(args.assets, args.output, args.camera_fps, link_meshes=args.link_meshes)
 
 
 if __name__ == "__main__":

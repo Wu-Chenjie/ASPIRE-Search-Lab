@@ -96,6 +96,12 @@ OPTIONAL_PROCESSES = frozenset({
 })
 
 
+def compact_track_report(row):
+    fields = ('id', 'state', 'visual_state', 'localization_state', 'xyz')
+    return dict(row, tracks=[{key: track[key] for key in fields if key in track}
+                             for track in row['tracks']])
+
+
 def main():
     p=argparse.ArgumentParser()
     profile = p.add_mutually_exclusive_group()
@@ -106,6 +112,8 @@ def main():
     p.add_argument('--scene-spec', type=Path, help='D-owned indoor scene JSON')
     p.add_argument('--detector-manifest', type=Path,
                    help='Local JSON manifest for the YOLO segmentation weights and runtime')
+    p.add_argument('--compact-evidence', action='store_true',
+                   help='Sample routine telemetry and omit bulk diagnostic data')
     p.add_argument('--output',type=Path,required=True);p.add_argument('--static-guidance-settings',type=Path,help='Validated common static settings JSON for both arms; --bearing-bias selects guided');p.add_argument('--px4-build',type=Path,help='Isolated verified PX4 SITL build directory');p.add_argument('--sim-real-time-factor',type=float,help='Diagnostic pacing only; physics timestep stays unchanged');p.add_argument('--wall-watchdog-seconds',type=float,help='Explicit harness wall budget for slow simulation; never changes flight guards');p.add_argument('--external',type=Path,default=Path('/planner/external'));p.add_argument('--seconds',type=float,default=240);p.add_argument('--budget-clock',choices=['wall','sim'],default='wall');p.add_argument('--negative',action='store_true');p.add_argument('--active-review',action='store_true');p.add_argument('--active-confirmation',action='store_true',help='Opt-in confirmation only after a measured RACER review and fresh RGB-D evidence');p.add_argument('--confirmation-mode',choices=['legacy','strict','hybrid','decoupled','registry'],default='',help='Explicit confirmation mode, independent of active review for fair comparisons');p.add_argument('--registry-cue-fixture',action='store_true',help='Explicit negative SITL-only target-observation ID churn/dropout fixture');p.add_argument('--bearing-bias',action='store_true',help='Opt-in bounded RGB bearing utility in native RACER candidate ranking');p.add_argument('--review-continuation',action='store_true',help='Opt-in bounded native continuation of the same review request');p.add_argument('--stop-and-plan',action='store_true',help='Wait for measured trajectory completion before replanning, independently of perception');p.add_argument('--recover-no-path',action='store_true');p.add_argument('--layout', default='original', help='Named start from the scene specification');p.add_argument('--performance',choices=['legacy','moderate','consistent','bounded-fast'],default='legacy');p.add_argument('--rviz',action='store_true');p.add_argument('--record-video',action='store_true');p.add_argument('--record-debug-evidence',action='store_true');p.add_argument('--prepared',type=Path,help='Generated flyable scene; sensor truth files are not read by decision nodes');p.add_argument('--no-perception',action='store_true');p.add_argument('--vertical-samples',action='store_true',help='Opt-in native viewpoint altitude sampling');p.add_argument('--detector',choices=['hog',*MASK_DETECTORS],default='hog');p.add_argument('--segmentation-weights',default='');p.add_argument('--detector-python-path',default='');p.add_argument('--min-rgb-period-s',type=float,default=.2,help='Minimum spacing between inferred RGB captures; 0 keeps every newest frame only');p.add_argument('--map-projection-stride',type=int,default=8,help='Depth projection pixel stride for the mapper; 4 densifies narrow obstacles');p.add_argument('--fault-injection',choices=['flags','position','dds'],help='Explicit SITL-only application/message or owned-agent interruption fixture');p.add_argument('--map-delay-fixture',action='store_true',help='Explicit SITL-only bounded interruption of the owned depth mapper');a=p.parse_args()
     if a.prepared and a.scene_spec:
         p.error("choose either --prepared or --scene-spec")
@@ -194,7 +202,7 @@ def main():
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
     if a.prepared:
         import shutil
-        shutil.copytree(a.prepared/'models',out/'models')
+        shutil.copytree(a.prepared/'models',out/'models',symlinks=a.compact_evidence)
         for name in ('scene.sdf','runtime.json','bridge.yaml'):
             shutil.copyfile(a.prepared/name,out/name)
         for name in ('scene-audit.json','evaluation-truth.json','scene-spec.json','bundle.json'):
@@ -393,11 +401,27 @@ def main():
         warn('telemetry_write',error)
         evidence=None
     started=time.monotonic();counts={};last={};previous=None;path=0.;max_z=0.;last_log=-1.;failure=None;mission_failure=None;mission_completed=False;budget_exhausted=False;budget_end_sim=0.;bootstrap_watchdog=BootstrapTrackingWatchdog();deferred_started=False
+    sampled_kinds = {'flight', 'execution', 'estimated_odometry', 'estimator_fusion', 'tracks', 'semantic'}
+    state_fields = {
+        'flight': ('armed', 'offboard', 'flight_session_fault', 'failsafe_latched'),
+        'execution': ('ready', 'reason', 'safety_fault'),
+    }
+    last_written = {}
     def record(kind,row):
+        previous_row = last.get(kind, {})
         counts[kind]=counts.get(kind,0)+1;last[kind]=row
         if evidence is not None and 'telemetry_write' not in diagnostics:
+            wall_s = time.monotonic() - started
+            if a.compact_evidence and kind in sampled_kinds:
+                state_changed = any(row.get(key) != previous_row.get(key)
+                                    for key in state_fields.get(kind, ()))
+                if wall_s - last_written.get(kind, -math.inf) < 1 and not state_changed:
+                    return
+                last_written[kind] = wall_s
+                if kind == 'tracks':
+                    row = compact_track_report(row)
             try:
-                evidence.write(json.dumps(dict(kind=kind,wall_s=time.monotonic()-started,data=row))+'\n')
+                evidence.write(json.dumps(dict(kind=kind,wall_s=wall_s,data=row))+'\n')
             except OSError as error:
                 warn('telemetry_write',error)
     def record_message(kind,message):
@@ -435,7 +459,22 @@ def main():
     from px4_msgs.msg import EstimatorStatusFlags
     from annual_runtime.px4_bridge_node import px4_topic
     node.create_subscription(EstimatorStatusFlags,px4_topic('/px4_1/fmu','out','estimator_status_flags',EstimatorStatusFlags),lambda m:record('estimator_fusion',{k:bool(getattr(m,k)) for k in ('cs_gnss_pos','cs_gnss_vel','cs_gps_hgt','cs_ev_pos','cs_ev_hgt','cs_ev_yaw','cs_baro_hgt') if hasattr(m,k)}),qos_profile_sensor_data)
-    for kind,topic,qos in [('flight','/drone_0/flight_status',qos_profile_sensor_data),('execution',topics.view_execution(0),QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)),('tracks','/search/tracks',10),('semantic','/search/semantic_candidates',10),('active_confirmation','/search/active_confirmation',10),('presence_event','/search/presence_events',30),('review_status',topics.REVIEW_STATUS,10),('review_cancel',topics.REVIEW_CANCEL,10),('bearing','/search/bearings',30),('bearing_decision','/search/bearing_decision',100),('person_records','/uav0/search/person_records',100),('target_registry_events','/uav0/search/target_registry_events',100),('target_summary','/search/target_summary',100),('target_sync','/search/target_sync_request',100)]:node.create_subscription(String,topic,lambda m,k=kind:record_message(k,m),qos)
+    evidence_topics = [
+        ('flight', '/drone_0/flight_status', qos_profile_sensor_data),
+        ('execution', topics.view_execution(0), QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)),
+        ('tracks', '/search/tracks', 10), ('semantic', '/search/semantic_candidates', 10),
+        ('active_confirmation', '/search/active_confirmation', 10), ('presence_event', '/search/presence_events', 30),
+        ('review_status', topics.REVIEW_STATUS, 10), ('review_cancel', topics.REVIEW_CANCEL, 10),
+        ('bearing_decision', '/search/bearing_decision', 100), ('target_summary', '/search/target_summary', 100),
+    ]
+    if not a.compact_evidence:
+        evidence_topics += [
+            ('bearing', '/search/bearings', 30), ('person_records', '/uav0/search/person_records', 100),
+            ('target_registry_events', '/uav0/search/target_registry_events', 100),
+            ('target_sync', '/search/target_sync_request', 100),
+        ]
+    for kind, topic, qos in evidence_topics:
+        node.create_subscription(String,topic,lambda m,k=kind:record_message(k,m),qos)
     if a.record_debug_evidence:
         node.create_subscription(String,'/search/perception_timing',lambda m:record_message('perception_timing',m),10)
     if os.environ.get('ASPIRE_SAFETY_MAP_TIMING')=='1':
@@ -500,7 +539,8 @@ def main():
             except (OSError,ValueError,KeyError,TypeError,StopIteration,yaml.YAMLError) as error:
                 warn('viewer_configuration',error)
         # Expensive perception/video/native mapping start only after genuine EKF origin and odometry.
-        start('evaluation',[sys.executable,'-m','tools.flight.evaluation_recorder',str(out)])
+        start('evaluation',[sys.executable,'-m','tools.flight.evaluation_recorder',str(out),
+                            *(['--compact'] if a.compact_evidence else [])])
         start('world_tf',['ros2','run','tf2_ros','static_transform_publisher','--frame-id','map','--child-frame-id','world'])
         gazebo_proc=start('gazebo',['gz','sim','-r','-s',str(out/'scene.sdf'),'--seed','123'],env=guard_env)
         if guard_env:
@@ -514,7 +554,9 @@ def main():
         for i,t in enumerate(cfg['camera_transforms']):start('tf-'+str(i),['ros2','run','tf2_ros','static_transform_publisher',*tf_arguments(t)])
         v=cfg['vehicles'][0];work=out/'px4_1';work.mkdir();script=(build/'etc/init.d-posix/rcS').read_text();needle='uxrce_dds_client start -t udp -p $uxrce_dds_port $uxrce_dds_ns'
         if script.count(needle)!=1:raise ValueError('Review changed PX4 startup')
-        if os.environ.get('RACER_PX4_LOGGER_TOPICS'):
+        if a.compact_evidence:
+            script = script.replace(needle, 'param set SDLOG_MODE -1\n' + needle)
+        elif os.environ.get('RACER_PX4_LOGGER_TOPICS'):
             from tools.flight.logger_configuration import install_logger_topics
             try:
                 install_logger_topics(work,build,os.environ['RACER_PX4_LOGGER_TOPICS'])
@@ -667,6 +709,8 @@ def main():
             warn('startup_incomplete',reason)
             mission_failure=mission_failure or reason
         failure=failure or mission_failure
+        if a.compact_evidence and 'tracks' in last:
+            last['tracks'] = compact_track_report(last['tracks'])
         # A cleanup crash must never hide outside the run archive.
         core=ROOT/'core'
         if core.is_file() and core.stat().st_mtime>=time.time()-(time.monotonic()-started)-1:
@@ -678,6 +722,7 @@ def main():
         report=dict(gazebo_shutdown_guard=guard_report,cpu_profile=cpu_profile.report(),startup=startup_watchdog.report(),deferred_graph_started=deferred_started,registry_cue_fixture=registry_fixture.report() if registry_fixture else None,bearing_bias=a.bearing_bias,confirmation_mode=cfg['confirmation_mode'],review_continuation=a.review_continuation,map_delay_fixture=a.map_delay_fixture,map_delay_state=map_delay.state if map_delay else None,map_delay_brake_seen=map_delay.brake_seen if map_delay else None,execution_safety=cfg['execution_safety'],fault_injection=a.fault_injection,fault_fixture_state=fault.state if fault else None,px4_build=str(build),requested_sim_real_time_factor=requested_rtf,effective_sim_real_time_factor=rtf,harness_wall_watchdog_seconds=a.wall_watchdog_seconds,scope='PX4 SITL dynamics, EKF2 estimated odometry, original guarded executor and native RACER FSM; GNSS-aided simulation, not indoor localization acceptance',wall_s=time.monotonic()-started,budget_clock=a.budget_clock,budget_seconds=a.seconds,budget_end_sim=budget_end_sim,mission_completed=mission_completed,counts=counts,last=last,estimated_path_m=path,max_estimated_height_m=max_z,error=failure,unexpected_exits=unexpected_exits,cleanup=cleanup,layout=a.layout,performance_profile=a.performance,negative=a.negative,active_confirmation=a.active_confirmation,active_review=cfg['active_review'],stop_and_plan=cfg['stop_and_plan'],no_path_recovery=a.recover_no_path,record_video=a.record_video,flight_fixture=os.environ.get('RACER_FLIGHT_FIXTURE','none'),no_perception=a.no_perception,detector=a.detector,detector_python_path=a.detector_python_path,segmentation_weights_sha256=weights_sha256,vertical_samples=a.vertical_samples,prepared_scene=str(a.prepared) if a.prepared else None,captured_pairs=frame_count,code_sha256=source_hashes,native_binary_sha256=native_hash,px4_binary_sha256=evidence_hash(binary,'px4_binary_hash'))
         report['effective_harness_wall_watchdog_seconds'] = wall_watchdog_seconds
         report['detector_manifest_sha256'] = manifest_sha256
+        report['evidence_mode'] = 'compact' if a.compact_evidence else 'full'
         report['requested_cpu_profile']=requested_cpu_profile
         if evidence is not None:
             try:
