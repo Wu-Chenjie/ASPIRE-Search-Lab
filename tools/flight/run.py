@@ -294,6 +294,10 @@ def main():
     if not binary.is_file() or not agent.is_file():raise RuntimeError('Existing local SITL dependencies unavailable')
     os.environ.update(DISPLAY=':119',LIBGL_ALWAYS_SOFTWARE='1',GZ_PARTITION='person_flight_'+out.name,ROS_DOMAIN_ID='197',ROS_LOCALHOST_ONLY='1',ROS_LOG_DIR=str(out/'roslog'),PYTHONDONTWRITEBYTECODE='1',GZ_SIM_RESOURCE_PATH=os.pathsep.join([str(out/'models'),cfg['models'],str(ROOT/'external/rgbd_scene_assets')]),PX4_GZ_STANDALONE='1',PX4_GZ_WORLD='annual',HEADLESS='1')
     os.environ.update(motion_environment(cfg));os.environ.update(voxel_environment(cfg))
+    if execution_safety and len(cfg['vehicles']) == 1:
+        for flag in ('ASPIRE_FRONTIER_STEPS', 'ASPIRE_KNOWN_TRANSIT',
+                     'ASPIRE_NATIVE_COLLISION_STOP', 'ASPIRE_FAST_STOP_HANDOFF'):
+            os.environ.setdefault(flag, '1')
     from ament_index_python.packages import get_package_prefix
     native_binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/exploration_node'
     native_hash=evidence_hash(native_binary,'native_binary_hash')

@@ -88,9 +88,10 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
         # collision envelope from one height. Observe it at a lower hover first,
         # then scan at the requested start height. Both maps use real depth.
         levels=json.loads(self.declare_parameter('bootstrap_altitudes','[]').value)
-        self.bootstrap_heights=levels or [max(.7,self.ref[2]-.45),float(self.ref[2])]
+        min_height = float(self.safety_replica.map.flight_limits[0]) if self.safety_enabled else .7
+        self.bootstrap_heights=levels or [max(min_height,self.ref[2]-.45),float(self.ref[2])]
         if (not 1<=len(self.bootstrap_heights)<=12 or not np.isfinite(self.bootstrap_heights).all()
-                or min(self.bootstrap_heights)<.7 or abs(self.bootstrap_heights[-1]-self.bootstrap_target[2])>1e-6):
+                or min(self.bootstrap_heights)<min_height or abs(self.bootstrap_heights[-1]-self.bootstrap_target[2])>1e-6):
             raise ValueError('Invalid declared bootstrap scan heights')
         self.ref[2] = self.bootstrap_heights[0]
         self.heading = 0.; self.actual_yaw = 0.; self.positions = {}; self.stamps = {}; self.peers = {}

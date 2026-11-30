@@ -68,9 +68,8 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
         self.config = config = static_feature_options(dict(
             config, execution_safety=self.safety_enabled, static_cancel_session=self.authorization_session,
             static_moving_c2=config.get('static_moving_c2') is True and os.environ.get('RACER_STATIC_MOVING_C2') == '1'))
-        self.use_stopped_reference = (os.environ.get('ASPIRE_FRONTIER_STEPS') == '1'
-            and self.safety_enabled and config.get('stop_and_plan')
-            and not (config.get('active_review') or config.get('static_event_replan')))
+        self.use_stopped_reference = bool(
+            self.safety_enabled and config.get('stop_and_plan') and len(self.seeds) == 1)
         self._static_gateway_setup(config['static_cancel_session'])
         self.static_moving_c2 = config['static_moving_c2']
         self.native_safety = NativeSafetyMap()
@@ -576,8 +575,10 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
             feedback.append(float(stopped_id))
             ready = ready and _failed_observation_root_safe(self, t)
         row = dict(type='feedback', drone=self.id, time=t, ready=ready, data=feedback)
-        if getattr(self, 'use_stopped_reference', False) and ready and self.pending is None and len(feedback) == 7:
-            reference = stopped_planning_reference(self.execution, active_id, bool(feedback[2]), t)
+        if getattr(self, 'use_stopped_reference', False) and ready and self.pending is None and len(feedback) in (7, 8, 9):
+            released_id = int(feedback[7]) if len(feedback) in (8, 9) else None
+            reference = stopped_planning_reference(
+                self.execution, active_id, bool(feedback[2]), t, released_id=released_id)
             if reference is not None:
                 row['stopped_reference'] = [float(active_id), *reference]
         self.transport.send(row)

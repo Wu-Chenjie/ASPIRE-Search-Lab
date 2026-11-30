@@ -61,6 +61,8 @@ def apply(core):
     p=core/'src/plan_manage/planner_manager.cpp';s=p.read_text()
     anchor='void FastPlannerManager::initPlanModules(racer_ros::NodeHandle& nh) {'
     s=replace_once(s,anchor,anchor+'\n  nh.param("search/static_moving_c2",task_moving_c2_boundary_,false);')
+    s=replace_once(s,'  while (task_hard_rest_ && point_set.size() < 5 && ts > 1e-3) {',
+        '  while ((task_hard_rest_ || task_moving_c2_boundary_ || fixed_return) && point_set.size() < 5 && ts > 1e-3) {')
     anchor='  init.getBoundaryStates(2, 0, start, end);'
     s=replace_once(s,anchor,anchor+'''
   // Least-squares B-spline parameterization may move the requested initial

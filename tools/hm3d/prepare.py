@@ -146,7 +146,7 @@ def convert(source, out, models, static=False, source_start=None):
                racer_flight_limits=[.7, upper], bootstrap_altitudes=[1.2, min(1.8, upper), 1.5],
                control_timing_diagnostics=True, performance_profile='consistent', layout=source.stem,
                motion_limits=dict(speed=1., acceleration=1.2, jerk=4., yaw_rate=.9),
-               racer_planning_limits=dict(speed=.3, acceleration=.4, jerk=4., yaw_rate=.325), racer_min_time=False, recover_frontiers=True)
+               racer_planning_limits=dict(speed=.3, acceleration=.4, jerk=4., yaw_rate=.325), racer_min_time=False, racer_feasible_time=True, recover_frontiers=True)
     if static:
         # A falling sphere verifies physical floor contact independently of the static cameras.
         probe=ET.SubElement(world,'model',name='hm3d_collision_probe')

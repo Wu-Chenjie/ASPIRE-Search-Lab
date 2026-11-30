@@ -25,7 +25,7 @@ def apply(core):
   if(taskStaticEventTick())return;''')
     anchor = '      transitState(PLAN_TRAJ, "safetyCallback");'
     text = replace_once(text, anchor, '''      if(task_collision_stop_enabled_&&executed_id_>=0&&!executed_done_&&
-          !fd_->go_back_&&!task_review_session_.active()&&!task_np_policy_.active()){
+          !task_review_session_.active()&&!task_np_policy_.active()){
         task_collision_stop_id_=executed_id_;
         task_collision_stop_stamp_=racer_ros::Time::now().toSec();
         task_collision_stop_last_sent_=-1.;

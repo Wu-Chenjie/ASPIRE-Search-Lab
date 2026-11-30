@@ -135,6 +135,16 @@ def test_settled_reference_supplements_legacy_feedback_for_single_aircraft(trans
     transport.poll()
     assert [message.data for message in transport.received] == [
         original['data'], reference, original['data'], original['data'], original['data']]
+    released_8 = dict(original, data=[-1., 1., 0., -1., -1., 8.2, 0., 7.],
+                      stopped_reference=[-1., 8.15, .68, -5.96, 2.20, 0.])
+    released_9 = dict(original, data=[-1., 1., 0., -1., -1., 8.3, 0., 7., 8.0],
+                      stopped_reference=[-1., 8.25, .68, -5.96, 2.20, 0.])
+    transport.send(released_8)
+    transport.send(released_9)
+    transport.poll()
+    assert [message.data for message in transport.received[-4:]] == [
+        released_8['data'], released_8['stopped_reference'],
+        released_9['data'], released_9['stopped_reference']]
     assert transport.drops == 0
 
 

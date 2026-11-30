@@ -51,8 +51,16 @@ def test_frontier_steps_run_after_bearing_on_settled_exploration_only(tmp_path):
             '        fd_->start_yaw_, live_execution_ && task_stop_and_plan_ && fd_->static_state_);') in fsm
     planner = fsm[fsm.index('int FastExplorationFSM::callExplorationPlanner('):
                   fsm.index('void FastExplorationFSM::visualize(')]
+    assert planner.index('fd_->avoid_collision_ = false;') < planner.index('settled_reference_id_ == executed_id_')
     assert planner.index('settled_reference_id_ == executed_id_') < planner.index(
         'fd_->start_pt_ = settled_reference_position_;') < planner.index('planExploreMotion(')
     assert 'fd_->start_vel_.setZero();\n    fd_->start_acc_.setZero();' in planner
-    assert '!task_review_enabled_ && !task_static_replan_' in planner
+    assert 'task_frontier_refresh_needed_' in planner
+    assert '!task_review_enabled_ && !task_static_replan_' not in planner
     assert 'ref[0] == executed_id_ && (executed_id_ < 0 || executed_done_)' in fsm
+    assert 'if (min_cost_id < 0) return FAIL;' in plan
+    assert '!task_review_session_.active()&&!task_np_policy_.active()' in fsm
+    assert '!fd_->go_back_&&!task_review_session_.active()' not in fsm
+    planner_mgr = (out / 'src/racer_core/src/plan_manage/planner_manager.cpp').read_text()
+    assert 'start = {start_pt, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};' in planner_mgr
+    assert 'while ((task_hard_rest_ || task_moving_c2_boundary_ || fixed_return) && point_set.size() < 5 && ts > 1e-3)' in planner_mgr

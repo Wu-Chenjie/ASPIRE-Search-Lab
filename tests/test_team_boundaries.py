@@ -42,6 +42,31 @@ def test_scene_author_can_deliver_a_custom_start_and_an_empty_control(tmp_path):
     assert runs[0] == runs[1]  # Person presence must not enter the planning configuration.
 
 
+def test_scene_bundle_adapts_custom_start_height_ceiling_and_multi_person_truth(tmp_path):
+    spec = json.loads(DEFAULT_SPEC.read_text())
+    spec["bounds"] = [[-4.0, -4.0, 0.0], [4.0, 4.0, 2.5]]
+    spec["starts"] = {"low": [0.0, 0.0, 1.3]}
+    spec["ground_plane_z"] = -1.0
+    spec["people"] = [
+        {"model": "person_standing", "pose": [2.0, 1.0, 0.0, 0.0, 0.0, 0.0], "height": 1.75},
+        {"model": "person_standing", "pose": [2.0, 1.0, 2.0, 0.0, 0.0, 0.0], "height": 1.75},
+    ]
+    spec.pop("person_pose", None)
+    (tmp_path / "models/person_standing").mkdir(parents=True)
+    (tmp_path / "models/person_standing/model.sdf").write_text("<sdf><model name='person_standing'/></sdf>")
+    path = tmp_path / "custom.json"
+    path.write_text(json.dumps(spec))
+    out = tmp_path / "bundle"
+    subprocess.run([sys.executable, "-m", "tools.flight.scene_bundle", "--spec", str(path),
+                    "--layout", "low", "--output", str(out)], cwd=ROOT, check=True)
+    config = json.loads((out / "runtime.json").read_text())
+    validate_flight_scene(out, config)
+    assert config["racer_flight_limits"] == [0.7, 2.2]
+    assert config["bootstrap_altitudes"] == [0.85, 1.75, 1.3]
+    truth = json.loads((out / "evaluation-truth.json").read_text())
+    assert len(truth["people"]) == 2 and truth["people"][1]["position"] == [2.0, 1.0, 2.0]
+
+
 def test_vision_import_with_only_camera_and_contracts(tmp_path):
     code = """
 import sys

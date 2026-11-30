@@ -290,7 +290,7 @@ class NativeDDSTransport(Node):
             publisher = self.publishers_by_kind['feedback',i]
             publisher.publish(Float64MultiArray(data=data))
             reference = row.get('stopped_reference')
-            if (isinstance(reference, list) and len(reference) == 6 and len(data) == 7
+            if (isinstance(reference, list) and len(reference) == 6 and len(data) in (7, 8, 9)
                     and row['ready'] and self.fleet_size == 1
                     and all(isinstance(value, (int, float)) and math.isfinite(value) for value in reference)
                     and reference[0] == data[0] and (data[0] < 0 or data[2] == 1.)

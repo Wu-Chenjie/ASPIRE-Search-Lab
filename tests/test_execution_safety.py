@@ -64,6 +64,24 @@ def test_native_planning_reference_uses_fixed_hover_instead_of_odometry_drift():
                     dict(reference_yaw_rate=.01)):
         assert stopped_planning_reference(dict(report, **invalid), -1, False, 8.1) is None
 
+    collision_released = dict(report, token='accepted', native_plan_id=7, epoch=2)
+    assert stopped_planning_reference(collision_released, -1, False, 8.1, released_id=7) == [8., *fixed, .3]
+    assert stopped_planning_reference(collision_released, -1, False, 8.1, released_id=8) is None
+    assert stopped_planning_reference(dict(collision_released, arrived=False), -1, False, 8.1, released_id=7) is None
+
+    failed_obs = dict(
+        report, arrived=False, token='accepted', native_plan_id=9, epoch=2,
+        trajectory_time=2.0, trajectory_duration=2.0,
+        terminal_hold=dict(reference_stopped=True, observation_complete=False, task_state='failed',
+                           fixed_endpoint=fixed, checked_at=7.98, wait_budget_s=3.0),
+        observation_failure=dict(token='accepted', epoch=2, outcome='unobserved',
+                                 reason='terminal_observation_wait_deadline_exceeded',
+                                 started_at=4.9, observation_deadline=7.9, closed_at=7.95,
+                                 mission_failure_count=1),
+    )
+    assert stopped_planning_reference(failed_obs, -1, False, 8.1, released_id=9) == [8., *fixed, .3]
+    assert stopped_planning_reference(failed_obs, -1, False, 8.1, released_id=10) is None
+
 
 def test_actual_id9_new_hits_invalidate_brake_and_allow_early_c2_stop():
     runtime,native=maps(); curve=recorded_curve(); corridor=ExecutionCorridor(runtime,native)
@@ -85,6 +103,52 @@ def test_actual_id9_new_hits_invalidate_brake_and_allow_early_c2_stop():
     # No fabricated position/velocity discontinuity before the stopping boundary.
     np.testing.assert_allclose(stopped.path(.1)[0],curve.path(.1)[0])
     assert stopped.duration<curve.duration
+
+
+def test_depot07_new_hit_can_stop_from_the_recorded_id22_jet(monkeypatch):
+    from core.planning.bspline_trajectory import BRAKE_DURATIONS, native_prefix, stopping_polynomial
+    from core.planning.motion_limits import motion_environment
+
+    monkeypatch.setenv('ANNUAL_MOTION_LIMITS', motion_environment(
+        {'motion_limits': dict(speed=1., acceleration=1.2, jerk=4., yaw_rate=.9)})['ANNUAL_MOTION_LIMITS'])
+    runtime = VoxelMap([[-1.84, -2.18, 0.], [3., 3., 4.5]])
+    runtime.state[:] = 0
+    hit = runtime.indices([.55, -1.05, 1.55])
+    runtime.state[tuple(hit)] = 1
+    runtime.rebuild()
+    native = NativeSafetyMap()
+    state = np.ones(runtime.shape, np.uint8)
+    state[tuple(slice(i - 2, i + 3) for i in hit)] = 5
+    state[tuple(hit)] = 6
+    native.ingest([1, 132.752, 1, .3, *runtime.origin, *runtime.shape, *state.ravel()])
+    corridor = ExecutionCorridor(runtime, native)
+
+    # Position, velocity and acceleration of the original spline at 2.90 s.
+    p = np.array([.48123153, .18497791, 1.77934901])
+    v = np.array([.21480250, -.52434034, -.04247165])
+    a = np.array([.07456349, -.24901640, -.02528172])
+    progress = .2
+    c = np.zeros((6, 3))
+    c[:3] = [p - v * progress + a * progress**2 / 2, v - a * progress, a / 2]
+    original = ContinuousTrajectory([1.], [c], 3.55, .02)
+    for duration in BRAKE_DURATIONS:
+        old = ContinuousTrajectory([duration], [stopping_polynomial(p, v, a, duration)], 0., 0.)
+        assert not (motion_limits().accepts(old) and corridor.safe_curve(old))
+
+    stopped = certified_brake(original, progress, corridor)
+    assert len(stopped.durations) == 4 and motion_limits().accepts(stopped)
+    assert corridor.safe_curve(stopped, progress)
+    assert len(native_prefix(original, .1).durations) == 1
+    for before, after in zip(original.sample(progress), stopped.sample(progress)):
+        np.testing.assert_allclose(before, after, atol=1e-9)
+    assert abs(stopped.yaw_acceleration(progress) - original.yaw_acceleration(progress)) < 1e-9
+    rest = stopped.sample(stopped.duration)
+    np.testing.assert_allclose(rest[1:3], 0., atol=1e-9)
+    assert abs(rest[4]) + abs(stopped.yaw_acceleration(stopped.duration)) < 1e-9
+    # A new occupied cell at the reference itself still blocks all stops.
+    native.state[tuple(runtime.indices(p))] = 6
+    with pytest.raises(ValueError, match='No certified C2 stop'):
+        certified_brake(original, progress, corridor)
 
 
 def test_capture_bearing_changes_only_brake_yaw_and_retains_original_c2_boundary():

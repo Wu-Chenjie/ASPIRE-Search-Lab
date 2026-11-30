@@ -39,6 +39,18 @@ def apply(core):
       next_pos = ed_->points_[next_frontier];
       next_yaw = ed_->yaws_[next_frontier];
     }''')
+    plan=replace_once(plan, '''    next_pos = ed_->points_[min_cost_id];
+    next_yaw = ed_->yaws_[min_cost_id];
+
+    next_frontier = min_cost_id;''', '''    if (min_cost_id < 0) return FAIL;
+    next_pos = ed_->points_[min_cost_id];
+    next_yaw = ed_->yaws_[min_cost_id];
+
+    next_frontier = min_cost_id;''')
+    plan=replace_once(plan, '''        next_pos = ed_->n_points_[0][min_cost_id];
+        next_yaw = n_yaws[0][min_cost_id];''', '''        if (ed_->n_points_.empty() || min_cost_id < 0) return FAIL;
+        next_pos = ed_->n_points_[0][min_cost_id];
+        next_yaw = n_yaws[0][min_cost_id];''')
     anchor='  taskBearingRerank(pos,vel,yaw,next_pos,next_yaw);'
     plan=replace_once(plan, anchor, '''  const bool bearing_selected = taskBearingRerank(pos,vel,yaw,next_pos,next_yaw);
   const Vector3d tour_point = next_pos;
@@ -146,18 +158,24 @@ def apply(core):
     at='  bool live_execution_ = false, live_sent_ = false;'
     header.write_text(replace_once(header.read_text(), at, '''  Eigen::Vector3d settled_reference_position_ = Eigen::Vector3d::Zero();
   double settled_reference_yaw_ = 0., settled_reference_stamp_ = -1.;
+  double task_last_frontier_refresh_ = -1.;
   int settled_reference_id_ = -2;
+  bool task_frontier_refresh_needed_ = false;
   void settledReferenceFeedback(const std_msgs::Float64MultiArrayConstPtr& msg);
 '''+at))
     at='  bool review = fd_->static_state_ && taskReviewReady();'
-    text=replace_once(text, at, at+'''
+    text=replace_once(text, at, '''  if (live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
+      (executed_id_ < 0 || executed_done_)) {
+    fd_->avoid_collision_ = false;
+  }
+'''+at+'''
   const bool fixed_return = task_return_.started() && fd_->go_back_ && live_execution_ &&
       task_stop_and_plan_ && fd_->static_state_ && expl_manager_->ep_->drone_num_ == 1 &&
       !review && !fd_->avoid_collision_;
   const double now = racer_ros::Time::now().toSec();
-  if (aspire_steps::enabled() && live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
-      expl_manager_->ep_->drone_num_ == 1 && !task_review_enabled_ && !task_static_replan_ &&
-      !review && (!fd_->go_back_ || fixed_return) && !fd_->avoid_collision_ && settled_reference_id_ == executed_id_ &&
+  if (live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
+      expl_manager_->ep_->drone_num_ == 1 && (!fd_->go_back_ || fixed_return) &&
+      !fd_->avoid_collision_ && settled_reference_id_ == executed_id_ &&
       now >= settled_reference_stamp_ && now - settled_reference_stamp_ <= .5 &&
       now >= task_return_odom_stamp_ && now - task_return_odom_stamp_ <= .5 &&
       (fd_->odom_pos_ - settled_reference_position_).norm() <= .25 && fd_->odom_vel_.norm() <= .05) {
@@ -171,14 +189,30 @@ def apply(core):
         settled_reference_id_, settled_reference_stamp_, fd_->start_pt_.x(),
         fd_->start_pt_.y(), fd_->start_pt_.z());
   }
+  if (live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
+      task_frontier_refresh_needed_ && !review && !fd_->go_back_ &&
+      !recovery && !task_static_work_ && now - task_last_frontier_refresh_ >= .25) {
+    task_frontier_refresh_needed_ = false;
+    task_last_frontier_refresh_ = now;
+    if (expl_manager_->updateFrontierStruct(fd_->odom_pos_) == 0) {
+      return NO_GRID;
+    }
+  }
 ''')
+    text=replace_once(text, '        task_idle_frontier_retry_=-1.;',
+        '        task_idle_frontier_retry_=-1.;\n        task_frontier_refresh_needed_ = false;')
+    text=replace_once(text, '      } else if (res == FAIL) {  // Keep trying to replan',
+        '      } else if (res == FAIL) {  // Keep trying to replan\n        task_frontier_refresh_needed_ = true;')
+    text=replace_once(text, '  if (candidate == fd_->newest_traj_.traj_id && d[4] < 0.) {',
+        '  if (candidate == fd_->newest_traj_.traj_id && d[4] < 0.) {\n    task_frontier_refresh_needed_ = true;')
+    text=replace_once(text, '  if (active < 0 && executed_id_ >= 0) {',
+        '  if (active < 0 && executed_id_ >= 0) {\n    task_frontier_refresh_needed_ = true;')
     at='void FastExplorationFSM::executionFeedback(const std_msgs::Float64MultiArrayConstPtr& msg) {'
     text=replace_once(text, at, '''void FastExplorationFSM::settledReferenceFeedback(
     const std_msgs::Float64MultiArrayConstPtr& msg) {
   const auto& ref = msg->data;
   const double now = racer_ros::Time::now().toSec();
-  if (aspire_steps::enabled() && live_execution_ && task_stop_and_plan_ && !task_static_replan_ &&
-      !task_review_enabled_ && expl_manager_->ep_->drone_num_ == 1 &&
+  if (live_execution_ && task_stop_and_plan_ && expl_manager_->ep_->drone_num_ == 1 &&
       ref[0] == executed_id_ && (executed_id_ < 0 || executed_done_) &&
       std::all_of(ref.begin(), ref.end(), [](double value) { return std::isfinite(value); }) &&
       ref[1] >= settled_reference_stamp_ && now >= ref[1] && now - ref[1] <= .5) {

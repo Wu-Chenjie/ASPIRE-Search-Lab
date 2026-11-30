@@ -4,7 +4,7 @@
 
 | 方向 | 数据与入口 | 关键约定 |
 | --- | --- | --- |
-| D → A | JSON 地图或由它生成的目录 | 地图包含 bounds、starts、person_pose、boxes。位置和尺寸用米，人物姿态为 x/y/z/roll/pitch/yaw，角度用弧度。--layout 选择起点，--negative 生成同地图无人对照。准备好的包由 --prepared 接收。 |
+| D → A | JSON 地图或由它生成的目录 | 地图包含 bounds、starts、boxes，单人使用 person_pose，多人使用 people，可选 environment_model、ground_plane_z、flight_limits。位置和尺寸用米，人物姿态为 x/y/z/roll/pitch/yaw，角度用弧度。--layout 选择起点，--negative 生成同地图无人对照。准备好的包由 --prepared 接收。 |
 | C → B、A | /drone_0/{rgb,depth}/{image,camera_info} | sensor_msgs/Image 和 CameraInfo，传感器 QoS。光学坐标为右、下、前。默认 Gazebo 深度为 32FC1，单位米。直接取同像素深度需通过采集时刻、标定、分辨率和外参检查。缺少有效深度时仍可保留 RGB 线索。 |
 | 建图 → RViz | `/drone_0/surface_hits`、`/search/surface_cloud` | 两者均为 map 系中的 PointCloud2。前者沿用深度采集时间戳，仅含建图帧中射程小于 4.5 m 的实测命中。后者每个 5 cm 显示格保留一个实测点，有新点时以最多 2 Hz 发布累计快照，使用 reliable、transient local、深度 1。规划继续使用原生射线与 0.30 m 占据图。 |
 | B → A | /uav0/search/target_observations，std_msgs/String 中的 JSON | registry 模式使用 schema 1。observations 行含 robot、session、counter、sequence、capture_s、visual_state、localization_state、has_bearing、has_position。位置或方位仅在相应标志有效时消费。位置指可见表面。一个来源 ID 可在多次观测中出现。 |
@@ -19,7 +19,7 @@ B 在 `/search/person_masks`（`std_msgs/msg/String`，reliable，深度 10）�
 
 Depot 07 的 `registry` + `--bearing-bias` 联调中，局部人体通过现有 RGB 多帧确认后，B 立即发布 `visual_confirmed` 事件和人员观测。缺少可靠坐标时，A 暂停派发新的探索轨迹，让已授权航段完成（有界等待上限 4.0 秒）；B 在观测位继续接收配准 RGB-D，并优先处理可用的配对帧。A 收到该静态人员或其已关联来源的可靠可见表面坐标后恢复探索；若超过 4.0 秒仍未定位，A 释放该源的阻塞并恢复探索，目标本身保持待定位直至后续有效观测到达或任务结束。
 
-启用 `ASPIRE_FRONTIER_STEPS=1` 的单机停稳探索可在 `/baseline/feedback_0` 的普通授权反馈后收到一条 6 项参考位姿消息，顺序为原生航迹 ID、执行报告时间、x、y、z、yaw。首次起步用 ID `-1`。授权网关仅在执行器就绪、已到达、无待执行任务、参考导数为零且实际位姿处于跟踪管（0.25 米）内时转发。RACER 核对航迹 ID、报告和里程计时效及当前跟踪误差后使用参考位姿起步。新轨迹仍通过原有双图和停车授权。重型逐帧源码归档、timing/certificate/perception/RGB-D 调试落盘需通过 `--record-debug-evidence` 显式开启。旧接收方可继续使用普通授权反馈。
+启用执行安全与停稳规划的单机运行可在 `/baseline/feedback_0` 的授权反馈（含提前停机释放回执）后收到一条 6 项参考位姿消息，顺序为原生航迹 ID、执行报告时间、x、y、z、yaw。首次起步用 ID `-1`。授权网关仅在执行器就绪、已到达、无待执行任务、参考导数为零且实际位姿处于跟踪管（0.25 米）内时转发。RACER 核对航迹 ID、报告和里程计时效及当前跟踪误差后使用参考位姿起步。新轨迹仍通过原有双图和停车授权。重型逐帧源码归档、timing/certificate/perception/RGB-D 调试落盘需通过 `--record-debug-evidence` 显式开启。旧接收方可继续使用普通授权反馈。
 
 - **A** 负责现有原生规划集成、执行器和启动程序。准备好的 D 场景在本次运行目录内使用。对比方案时保留起点、预算和检测配置。
 - **B** 在 registry 模式发布识别和定位证据。Python 语义处理可以独立导入；运行 ROS 节点需 ROS 环境和检测依赖。单独修改识别时使用 tests/test_person_search.py 和 tests/test_registry_evidence.py。

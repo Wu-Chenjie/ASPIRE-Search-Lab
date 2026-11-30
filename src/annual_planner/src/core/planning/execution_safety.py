@@ -10,9 +10,10 @@ import math
 import os
 import numpy as np
 from core.exploration.collision_geometry import CLEARANCE_TOLERANCE_M
+from core.exploration.observation_completion import failed_observation_proof
 from .continuous_trajectory import ContinuousTrajectory, maximum_norm
 from .motion_limits import motion_limits
-from .bspline_trajectory import BRAKE_DURATIONS, join_brake, native_prefix, stopping_polynomial
+from .bspline_trajectory import BRAKE_DURATIONS, brake_shapes, join_brake, native_prefix, stopping_polynomial
 
 TRACKING_MARGIN = .25
 # Start the finite stop while comfortable margin remains before the 0.25 m tube limit.
@@ -37,12 +38,19 @@ def static_reference_jump_limit():
     return .15 if relaxed_sitl_execution() else STATIC_REFERENCE_JUMP_M
 
 
-def stopped_planning_reference(report, active_id, completed, now):
+def stopped_planning_reference(report, active_id, completed, now, *, released_id=None):
     """Serialize the fixed executor reference once it is ready and stopped."""
-    if (report.get('ready') is not True or report.get('arrived') is not True
-            or report.get('pending_token') is not None):
+    if report.get('ready') is not True or report.get('pending_token') is not None:
         return None
-    if active_id < 0:
+    if released_id is not None:
+        if (active_id >= 0 or completed or report.get('token') is None
+                or report.get('native_plan_id') != released_id):
+            return None
+        if report.get('arrived') is not True and not failed_observation_proof(report, now):
+            return None
+    elif report.get('arrived') is not True:
+        return None
+    elif active_id < 0:
         if (report.get('epoch') != 0 or report.get('token') is not None
                 or report.get('native_plan_id') is not None):
             return None
@@ -289,6 +297,9 @@ def _yaw_toward_capture(coefficients, duration, bearing, max_rate):
     return coefficients
 
 
+_brake_shapes = brake_shapes
+
+
 def certified_brake(curve, progress, corridor, *, accept_endpoint=None, measured_bearing=None):
     """Stop from the exact current reference jet, without a reference jump.
 
@@ -300,13 +311,13 @@ def certified_brake(curve, progress, corridor, *, accept_endpoint=None, measured
     p,v,a,h,r=curve.sample(progress); alpha=curve.yaw_acceleration(progress)
     limits=motion_limits()
     prefix = None
-    for T in BRAKE_DURATIONS:
-        c = stopping_polynomial(p, v, a, T)
+    for durations, coefficients in brake_shapes(p, v, a, limits):
+        T = sum(durations)
         y = stopping_polynomial(h, r, alpha, T)
         if measured_bearing is not None:
             y=_yaw_toward_capture(y,T,measured_bearing,limits.yaw_rate)
         try:
-            brake=ContinuousTrajectory([T],[c],h,float(sum(y)-h),'measured_map_C2_brake',yaw_coefficients=y)
+            brake=ContinuousTrajectory(durations,coefficients,h,float(sum(y)-h),'measured_map_C2_brake',yaw_coefficients=y)
             # Constructor checks geometry/C2; retain the exact dynamics gate.
             # Packet statistics/serialization are not admission checks.
             if not limits.accepts(brake): continue

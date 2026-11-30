@@ -23,10 +23,34 @@ def join_brake(prefix, brake, method):
     duration = brake.duration
     end_yaw = float(sum(brake.yaw_coefficients))
     return ContinuousTrajectory(
-        np.r_[prefix.durations, duration], np.concatenate([prefix.coefficients, brake.coefficients]),
+        np.r_[prefix.durations, brake.durations], np.concatenate([prefix.coefficients, brake.coefficients]),
         prefix.yaw, end_yaw-prefix.yaw, method,
         yaw_durations=np.r_[prefix.yaw_durations, duration],
         yaw_segments=np.vstack([prefix.yaw_segments, brake.yaw_coefficients]))
+
+
+def brake_shapes(position, velocity, acceleration, limits):
+    """Yield single-span quartics plus a shorter 3-span jerk-limited stop."""
+    for duration in BRAKE_DURATIONS:
+        yield [duration], [stopping_polynomial(position, velocity, acceleration, duration)]
+
+    speed = np.linalg.norm(velocity)
+    ramp_term = 1.25 * np.linalg.norm(acceleration)
+    dt = max(2 * speed / (3 * limits.acceleration),
+             (ramp_term + math.sqrt(ramp_term**2 + 2 * limits.jerk * speed)) / (2 * limits.jerk))
+    if not 0 < 3 * dt <= BRAKE_DURATIONS[-1]:
+        return
+    plateau = -velocity / (2 * dt) - acceleration / 4
+    spans = []
+    for end_acceleration in (plateau, plateau, np.zeros(3)):
+        coefficients = np.zeros((6, 3))
+        coefficients[:4] = (position, velocity * dt, acceleration * dt**2 / 2,
+                            (end_acceleration - acceleration) * dt**2 / 6)
+        spans.append(coefficients)
+        position = coefficients.sum(axis=0)
+        velocity = velocity + (acceleration + end_acceleration) * dt / 2
+        acceleration = end_acceleration
+    yield [dt, dt, dt], spans
 
 
 def polynomial_spans(knots, points, degree):
@@ -77,11 +101,11 @@ def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_lim
     limits=motion_limits()
     if check_limits and not limits.accepts(curve):
         return
-    for T in BRAKE_DURATIONS:
-        c = stopping_polynomial(p, v, a, T)
+    for durations, coefficients in brake_shapes(p, v, a, limits):
+        T = sum(durations)
         y = stopping_polynomial(h, r, alpha, T)
         try:
-            brake=ContinuousTrajectory([T],[c],h,float(sum(y)-h),yaw_coefficients=y)
+            brake=ContinuousTrajectory(durations,coefficients,h,float(sum(y)-h),yaw_coefficients=y)
             if not limits.accepts(brake):
                 raise ValueError('Trajectory exceeds executor dynamics envelope')
             if check_path and not runtime.safe_path(brake.path()):
@@ -115,7 +139,10 @@ def native_prefix(curve, end):
         result[-1]*=(last/durations[i])**np.arange(6).reshape((6,)+(1,)*(result.ndim-2))
         return np.r_[durations[:i],last],result
     durations,coefficients=cut(curve.durations,curve.coefficients)
-    yd,yc=cut(curve.yaw_durations,curve.yaw_segments)
+    if curve.yaw_durations is None:
+        yd,yc=cut(np.array([curve.duration]),curve.yaw_coefficients[None,:])
+    else:
+        yd,yc=cut(curve.yaw_durations,curve.yaw_segments)
     return ContinuousTrajectory(durations,coefficients,curve.yaw,float(curve.yaw_sample(end)-curve.yaw),
         'native_racer_bspline_prefix',yaw_durations=yd,yaw_segments=yc)
 

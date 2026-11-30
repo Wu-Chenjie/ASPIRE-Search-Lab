@@ -30,6 +30,34 @@ def apply(core):
   }
 
 '''+anchor);p.write_text(s)
+ h=core/'include/plan_manage/planner_manager.h';s=h.read_text()
+ s=replace_once(s,'  /* main planning algorithms & modules */',
+   '  bool task_hard_rest_ = false;\n  /* main planning algorithms & modules */')
+ h.write_text(s)
+ p=core/'src/plan_manage/planner_manager.cpp';s=p.read_text()
+ s=replace_once(s,'void FastPlannerManager::initPlanModules(racer_ros::NodeHandle& nh) {',
+   'void FastPlannerManager::initPlanModules(racer_ros::NodeHandle& nh) {\n  nh.param("search/hard_rest_boundary", task_hard_rest_, false);')
+ anchor='  kino_path_finder_->getSamples(ts, point_set, start_end_derivatives);'
+ s=replace_once(s,anchor,anchor+'''
+  while (task_hard_rest_ && point_set.size() < 5 && ts > 1e-3) {
+    ts *= .5;
+    point_set.clear();
+    start_end_derivatives.clear();
+    kino_path_finder_->getSamples(ts, point_set, start_end_derivatives);
+  }''')
+ anchor='  bspline_optimizers_[0]->setBoundaryStates(start, end);\n  if (time_lb > 0) bspline_optimizers_[0]->setTimeLowerBound(time_lb);\n\n  // Swarm collision avoidance term\n  cost_function |= BsplineOptimizer::SWARM;'
+ s=replace_once(s,anchor,'''  if (task_hard_rest_ && !pp_.min_time_ && start_vel.norm() < 1e-6 &&
+      start_acc.norm() < 1e-6 && end_vel.norm() < 1e-6 && !point_set.empty()) {
+    start = {start_pt, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
+    end = {point_set.back(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
+  }
+'''+anchor)
+ anchor='  bspline_optimizers_[0]->setBoundaryStates(start, end);\n  if (time_lb > 0) bspline_optimizers_[0]->setTimeLowerBound(time_lb);\n\n  // Swarm collision avoidance term\n  cost_func |= BsplineOptimizer::SWARM;'
+ s=replace_once(s,anchor,'''  if (task_hard_rest_ && !pp_.min_time_ && cur_vel.norm() < 1e-6 && cur_acc.norm() < 1e-6) {
+    end = {tour.back(), Vector3d::Zero(), Vector3d::Zero()};
+  }
+'''+anchor)
+ p.write_text(s)
  h=core/'include/exploration_manager/fast_exploration_fsm.h';s=h.read_text();anchor='  bool task_stop_and_plan_'
  s=replace_once(s,anchor,'''  bool task_feasible_time_ = false;
   double task_v_=1.2,task_a_=1.5,task_j_=4.,task_w_=1.;
@@ -69,4 +97,4 @@ def apply(core):
         info->duration_=pos.getTimeSum();info->start_pos_=pos.evaluateDeBoorT(0.);
       }
     }
-''');p.write_text(s)
+''');s=replace_once(s,'        fd_->start_vel_ = fd_->odom_vel_;','        if (task_stop_and_plan_ && live_execution_) fd_->start_vel_.setZero();\n        else fd_->start_vel_ = fd_->odom_vel_;');p.write_text(s)
