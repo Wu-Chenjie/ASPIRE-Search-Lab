@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 namespace racer_task {
 using Point = std::array<double,3>;
 // The native idle-to-home interval, in simulation seconds.
@@ -33,6 +34,7 @@ class RecoveryPolicy {
   int failures_=0, attempts_=0;
   double next_=0;
   double first_failure_=-1.;
+  std::optional<Point> recovery_origin_;
   void remember(const Point& p,double now) {
     bad_.erase(std::remove_if(bad_.begin(),bad_.end(),[now](const Bad& b){return b.until<=now;}),bad_.end());
     for(auto& b:bad_)if(distance(p,b.p)<.5){b.until=now+15.;return;}
@@ -69,8 +71,14 @@ public:
     next_=now+planningRetryDelay(attempts_);
   }
   void hold(double now){next_=now+5.;}
-  // A proposal is insufficient: only the actual external activation resets.
-  void activated(){active_=false;failures_=0;attempts_=0;next_=0;first_failure_=-1.;bad_.clear();}
+  // Short certified prefixes and retreats can alternate inside the same pocket.
+  void recoveryActivated(const Point& root) {
+    if(!recovery_origin_)recovery_origin_=root;
+  }
+  void settled(const Point& position,double minimum_progress) {
+    if(recovery_origin_ && distance(*recovery_origin_,position)>=minimum_progress)activated();
+  }
+  void activated(){active_=false;failures_=0;attempts_=0;next_=0;first_failure_=-1.;bad_.clear();recovery_origin_.reset();}
 };
 // Shared by the native FSM and its integration fixture. Geometry comes only
 // from the caller's measured map; this function never invents candidate goals.

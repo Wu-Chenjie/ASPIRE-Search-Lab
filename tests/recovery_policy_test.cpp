@@ -3,6 +3,27 @@
 #include <iostream>
 using namespace racer_task;
 int main() {
+  // Settled roots of the occluded and empty room loops. A retreat to the
+  // launch point must not erase the failed view, retry parity or deadline.
+  for(const Point& edge : {Point{.038773,.292699,2.050177},Point{-.025710,-.415675,1.986410}}) {
+    RecoveryPolicy loop;
+    const Point home{0,0,2.2},view{1.,1.,1.8};
+    for(int i=0;i<3;++i)loop.failed(view,i);
+    loop.attempted(view,3.);
+    loop.attempted(home,4.);
+    loop.recoveryActivated(edge);
+    loop.settled(home,.6);
+    assert(loop.active() && loop.attempts()==2 && !loop.eligible(view,home,5.));
+    loop.recoveryActivated(home);
+    loop.settled(edge,.6);
+    assert(!loop.stalled(99.9) && loop.stalled(100.));
+    const Point midway{edge[0]+.31,edge[1],edge[2]};
+    loop.settled(midway,.6);
+    assert(loop.active());
+    loop.recoveryActivated(midway);
+    loop.settled({edge[0]+.61,edge[1],edge[2]},.6);
+    assert(!loop.active() && !loop.stalled(101.) && loop.attempts()==0);
+  }
   const Point root={.127554,2.07747,.756059},failed={-.55,2.08,.81};
   RecoveryPolicy p;
   assert(!p.active());p.failed(failed,0);p.failed(failed,.01);assert(!p.active());

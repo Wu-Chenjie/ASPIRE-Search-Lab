@@ -109,6 +109,10 @@ private:
     text = replace_once(f.read_text(), spacing,
                         '(task_np_breadcrumbs_.back()-fd_->start_pt_).norm()>'
                         '(aspire_steps::enabled() ? .5*map->getResolution() : .5)')
+    text=replace_once(text, '      task_np_policy_.activated();', '''      if(aspire_steps::enabled() && task_stop_and_plan_ && task_np_policy_.active() &&
+         expl_manager_->ep_->drone_num_==1 && !task_return_.started() && active!=task_review_proposal_)
+        task_np_policy_.recoveryActivated({fd_->start_pt_.x(),fd_->start_pt_.y(),fd_->start_pt_.z()});
+      else task_np_policy_.activated();''')
     text=replace_once(text, '''res = expl_manager_->planExploreMotion(
         fd_->start_pt_, fd_->start_vel_, fd_->start_acc_, fd_->start_yaw_);''',
         '''res = expl_manager_->planExploreMotion(fd_->start_pt_, fd_->start_vel_, fd_->start_acc_,
@@ -229,6 +233,8 @@ private:
     settled_reference_stamp_ = ref[1];
     settled_reference_position_ = Eigen::Vector3d(ref[2], ref[3], ref[4]);
     settled_reference_yaw_ = std::remainder(ref[5], 2. * M_PI);
+    if(executed_id_ >= 0 && !task_return_.started())
+      task_np_policy_.settled({ref[2],ref[3],ref[4]},aspire_steps::min_observation_leg);
   }
 }
 

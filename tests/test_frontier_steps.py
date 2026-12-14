@@ -58,6 +58,8 @@ def test_frontier_steps_run_after_bearing_on_settled_exploration_only(tmp_path):
     assert 'task_frontier_refresh_needed_' in planner
     assert '!task_review_enabled_ && !task_static_replan_' not in planner
     assert 'ref[0] == executed_id_ && (executed_id_ < 0 || executed_done_)' in fsm
+    assert 'task_np_policy_.recoveryActivated({fd_->start_pt_.x(),' in fsm
+    assert 'task_np_policy_.settled({ref[2],ref[3],ref[4]},aspire_steps::min_observation_leg)' in fsm
     assert 'if (min_cost_id < 0) return FAIL;' in plan
     assert '!task_review_session_.active()&&!task_np_policy_.active()' in fsm
     assert '!fd_->go_back_&&!task_review_session_.active()' not in fsm
