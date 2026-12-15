@@ -125,6 +125,13 @@ void alternate_recovery_goals() {
 
 int main(){
   alternate_recovery_goals();
+  // A direct return was blocked and the two nearest breadcrumbs alternated.
+  const V root(2.736796,-1.916706,1.868679),home(.003039,-.004137,2.203731);
+  const auto step=aspire_steps::homewardStep(root,home,[](const V& p){
+    return p.x()<1.3 && p.y()<-1.5;
+  });
+  assert(step && (*step-home).norm()<(root-home).norm()-.2);
+  assert(!aspire_steps::homewardStep(root,home,[](const V&){return false;}));
   V origin(0,0,1),target(3,0,1),a,b;double ha=0,hb=0;
   std::vector<V> fa,fb;
   for(int i=0;i<24;i++){fa.emplace_back(3.2,.5+i*.03,1);fb.emplace_back(3.2,-.5-i*.03,1);}
@@ -132,7 +139,16 @@ int main(){
   assert(aspire_steps::select(ma,origin,target,fa,fa[12],yes,a,ha));
   assert(aspire_steps::select(mb,origin,target,fb,fb[12],yes,b,hb));
   assert(a.y()>.15 && b.y()<-.15 && std::abs(a.x()-b.x())<1e-9 && std::abs(a.y()+b.y())<1e-9);
+  const V high(0,0,2.2);
+  assert(aspire_steps::select(ma,high,target,fa,fa[12],yes,a,ha,true));
+  assert(a.z()==high.z() && a.y()>.15);
+  auto below=[&](const V& p){return p.z()<high.z();};
+  assert(aspire_steps::select(ma,high,target,fa,fa[12],below,a,ha,true));
+  assert(a.z()<high.z());
+  assert(aspire_steps::select(ma,high,target,fa,fa[12],yes,b,hb));
+  assert(a==b);
   ma.closed=true;
+  assert(!aspire_steps::select(ma,high,target,fa,fa[12],yes,a,ha,true));
   assert(!aspire_steps::select(ma,origin,target,fa,fa[12],yes,a,ha));
   ma.closed=false;
   assert(!aspire_steps::select(ma,origin,target,fa,fa[12],[](const V&){return false;},a,ha));

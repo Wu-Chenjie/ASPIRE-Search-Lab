@@ -141,7 +141,8 @@ private:
                          i<ed->averages_.size() && i<ed->yaws_.size();++i){
         Eigen::Vector3d p; double h=ed->yaws_[i];
         if(!aspire_steps::select(*map,fd_->start_pt_,ed->points_[i],ed->frontiers_[i],
-                                 ed->averages_[i],eligible,p,h))continue;
+                                 ed->averages_[i],eligible,p,h,task_stop_and_plan_ &&
+                                 expl_manager_->ep_->drone_num_==1 && !task_return_.started()))continue;
         const double cost=(ed->points_[i]-fd_->start_pt_).norm();
         if(cost<best){best=cost;goal=p;heading=h;}
       }
@@ -201,6 +202,28 @@ private:
     ROS_INFO("FRONTIER_STEP settled_reference id=%d stamp=%.6f root=%.6f,%.6f,%.6f",
         settled_reference_id_, settled_reference_stamp_, fd_->start_pt_.x(),
         fd_->start_pt_.y(), fd_->start_pt_.z());
+    // Retry the original home from a stopped segment. Take a measured detour
+    // here, before a short direct prefix can lead back into the same pocket.
+    if (fixed_return && !recovery && aspire_steps::enabled() && task_return_.active()==executed_id_ &&
+        executed_id_>=0) {
+      const auto& start = fd_->start_pt_;
+      auto& goal = expl_manager_->ed_->next_pos_;
+      auto map = expl_manager_->sdf_map_;
+      const double xy = expl_manager_->frontierStepRadius() + .15;
+      const Eigen::Vector3d radii(xy,xy,.45);
+      auto clear = [&](const Eigen::Vector3d& p) {
+        return aspire_steps::measuredLeg(*map,start,p,radii,map->getResolution());
+      };
+      if ((goal-start).norm()>aspire_steps::max_observation_leg && !clear(goal)) {
+        const auto step = aspire_steps::homewardStep(start,goal,[&](const Eigen::Vector3d& p) {
+          return task_np_policy_.eligible({p.x(),p.y(),p.z()},{start.x(),start.y(),start.z()},now) && clear(p);
+        });
+        if (step) {
+          goal = *step;
+          ROS_INFO("FRONTIER_STEP return sim=%.6f range=%.3f source=homeward",now,(goal-start).norm());
+        }
+      }
+    }
   }
   if (live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
       task_frontier_refresh_needed_ && !review && !fd_->go_back_ &&

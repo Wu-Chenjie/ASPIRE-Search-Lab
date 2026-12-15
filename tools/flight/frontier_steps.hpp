@@ -127,6 +127,16 @@ void stagedSamples(const V& root, const V& target, Visit visit) {
     }
 }
 
+// A temporary return leg must make headway before retrying the fixed home.
+template<class Eligible>
+std::optional<V> homewardStep(const V& root, const V& home, Eligible eligible) {
+  std::optional<V> goal;
+  stagedSamples(root, home, [&](const V& p) {
+    if (!goal && (p-root).norm() >= min_observation_leg && eligible(p)) goal = p;
+  });
+  return goal;
+}
+
 template<class Map, class Camera>
 Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, const V& target,
     double target_yaw, const std::vector<V>& alternatives, const std::vector<double>& headings,
@@ -179,7 +189,14 @@ Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, con
 
 template<class Map, class Eligible>
 bool select(Map& map, const V& root, const V& target, const std::vector<V>& cells,
-            const V& center, Eligible eligible, V& goal, double& yaw) {
+            const V& center, Eligible eligible, V& goal, double& yaw, bool prefer_level=false) {
+  // A descending prefix can repeatedly stop above unseen lower voxels.
+  // Try the same bearing at the settled height before the sloped approach.
+  if (prefer_level && target.allFinite() && target.z() < root.z()) {
+    V level = target;
+    level.z() = root.z();
+    if (select(map, root, level, cells, center, eligible, goal, yaw, false)) return true;
+  }
   const double res=map.getResolution();
   const V delta=target-root;
   const double horizontal=delta.head<2>().norm();
