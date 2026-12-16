@@ -40,6 +40,7 @@ def apply(core):
   // does not rewrite its timestamp, bypass confirmation or change legacy costs.
   if(task_static_evaluation_&&task_static_events_.valid(task_static_evaluation_->token)){
     const auto&o=task_static_evaluation_->evidence;
+    policy.review_gain=task_static_evaluation_->gain;
     policy.weak_event=!racer_task::bearingNavigationSupported(o.confidence,o.support,o.support_first,o.capture);
     const int id=task_target_registry_->cueId(o.key);
     const bool snapshot_loaded=policy.receive({1.,double(ep_->drone_id_-1),double(id),o.capture,o.origin[0],o.origin[1],o.origin[2],
@@ -57,6 +58,9 @@ def apply(core):
   racer_task::StaticReplanGate task_static_gate_;
   racer_task::StaticMissionBudget task_static_budget_;
   bool task_static_weak_=false;double task_static_weak_trajectory_s_=-1.;
+  std::optional<racer_task::StaticGuidanceEvents::Work> task_stopped_review_;
+  int task_stopped_proposal_=-1;
+  double task_observe_since_=-1.;
   bool task_static_prior_goal_valid_=false;
   Eigen::Vector3d task_static_prior_goal_;double task_static_prior_yaw_=0.;
   std::optional<racer_task::StaticGuidanceEvents::Work> task_static_work_;
@@ -67,6 +71,7 @@ def apply(core):
     p=core/'src/exploration_manager/fast_exploration_fsm.cpp';s=p.read_text()
     s=replace_once(s,'  expl_manager_->initialize(nh);', '''  expl_manager_->initialize(nh);
   nh.param("search/static_event_replan",task_static_replan_,false);
+  nh.param("search.static_review_policy",expl_manager_->task_static_events_.review_budget.policy,std::string("legacy"));
   nh.param("search/static_event_min_interval_s",task_static_gate_.min_interval_s,-1.);
   nh.param("search.static_budget.duration_s",task_static_budget_.duration_s,-1.);
   nh.param("search.static_budget.reserve_time_s",task_static_budget_.reserve_time_s,-1.);
@@ -91,7 +96,7 @@ def apply(core):
     throw std::runtime_error("Static event replan requires authorized stop-and-plan, registry audit, bearing policy and explicit interval");
   expl_manager_->task_static_event_consumer_=task_static_replan_;
   expl_manager_->task_bearing_policy_.event_driven_static=task_static_replan_;''')
-    s=replace_once(s,'  fd_->trigger_ = true;', '  fd_->trigger_ = true;\n  if(task_static_replan_)task_static_budget_.start(racer_ros::Time::now().toSec());')
+    s=replace_once(s,'  fd_->trigger_ = true;', '  fd_->trigger_ = true;\n  if(task_static_replan_)task_static_budget_.start(expl_manager_->task_static_events_.review_budget.policy=="legacy"?racer_ros::Time::now().toSec():0.);')
     s=replace_once(s,'  switch (state_) {','  if(taskStaticEventTick())return;\n  switch (state_) {')
     # Preserve original stop-and-plan, recovery and return guards before this point.
     s=replace_once(s,'      proposed_boundary_ = -1.;', '''      const auto task_static_planning_map=expl_manager_->sdf_map_->taskStaticMapRevision();

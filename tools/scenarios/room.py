@@ -55,12 +55,14 @@ def build_room(out, spec_path, layout, negative):
             name = f"survivor_{index:02}"
             asset_models.add(actor["model"])
             include(actor["model"], name, pose)
-            truth["people"].append(dict(id=name, position=pose[:3], height=actor["height"]))
+            truth["people"].append(dict(actor, id=name, position=pose[:3]))
     else:
         person = None if negative else vector(spec["person_pose"], 6)
         if person:
             include("person_standing", "stationary_person", person)
         truth["person"] = person[:3] if person else None
+        truth["people"] = [dict(id="stationary_person", model="person_standing", posture="standing",
+                                position=person[:3], pose=person)] if person else []
     for asset in sorted(asset_models):
         if not asset.isidentifier():
             raise ValueError(f"Invalid scene model directory: {asset!r}")

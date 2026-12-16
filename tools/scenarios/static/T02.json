@@ -1,0 +1,22 @@
+{
+  "bounds": [[0, 0, 0], [16, 14, 4]],
+  "starts": {"original": [2, 2, 1.6]},
+  "boxes": [
+    {"name": "west", "center": [-0.1, 7.0, 2.0], "size": [0.2, 14, 4]},
+    {"name": "east", "center": [16.1, 7.0, 2.0], "size": [0.2, 14, 4]},
+    {"name": "north", "center": [8.0, 14.1, 2.0], "size": [16, 0.2, 4]},
+    {"name": "south", "center": [8.0, -0.1, 2.0], "size": [16, 0.2, 4]},
+    {"name": "ceiling", "center": [8.0, 7.0, 4.1], "size": [16, 14, 0.2]},
+    {"name": "west_inner", "center": [6, 3.75, 2.0], "size": [0.2, 7.5, 4]},
+    {"name": "west_return", "center": [6, 13, 2.0], "size": [0.2, 2, 4]},
+    {"name": "hall_corner", "center": [9, 10, 2.0], "size": [6, 0.2, 4]},
+    {"name": "hall", "center": [10, 5.3, 2.0], "size": [0.2, 4.2, 4]},
+    {"name": "east_partition", "center": [13.5, 7.4, 2.0], "size": [5, 0.2, 4]},
+    {"name": "cabinet", "center": [12, 4, 0.425], "size": [2, 0.45, 0.85]}
+  ],
+  "people": [
+    {"model": "quay_cradled_arm", "pose": [7.5, 5, 0, 0, 0, 1.57], "height": 1.843, "posture": "standing"},
+    {"model": "quay_seated_tucked", "pose": [13, 5, 0, 0, 0, 0], "height": 0.977, "posture": "seated"},
+    {"model": "quay_side_curled", "pose": [14, 11, 0, 0, 0, 0], "height": 0.552, "posture": "lying"}
+  ]
+}

@@ -6,7 +6,7 @@ STATIC_SETTING_KEYS = frozenset({
     'static_event_min_interval_s', 'static_guidance_budget', 'static_weak_enabled',
     'static_weak_trajectory_s', 'static_weak_extra_cost', 'static_weak_extra_path_m',
     'static_visibility_config', 'static_visibility_model_id',
-    'static_cancel_enabled',
+    'static_cancel_enabled', 'static_review_policy',
     'static_moving_c2', 'static_c2_lead_s',
 })
 ARM_SWITCHES = frozenset({'bearing_bias', 'static_event_replan'})

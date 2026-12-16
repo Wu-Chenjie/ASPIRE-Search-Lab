@@ -31,7 +31,7 @@ def south_map_bound(floor_edge, start_y, grid):
     return hover_edge - full_cells * grid.resolution
 
 
-def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS, *, link_meshes=False):
+def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS, *, link_meshes=False, negative=False):
     if not math.isfinite(camera_fps) or camera_fps <= 0:
         raise ValueError("camera_fps must be finite and positive")
     assets = assets.resolve()
@@ -55,6 +55,8 @@ def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS, *, link_meshes=False)
     person = world.find('./include[uri="model://aspire_person_p01"]')
     spawn = list(map(float, drone.findtext("pose").split()))
     person_pose = list(map(float, person.findtext("pose").split()))
+    if negative:
+        world.remove(person)
     vehicle = ET.parse(vehicle_src)
     base = vehicle.find('./model/link[@name="base_link"]')
     depot = ET.parse(assets / "models/aspire_depot07/model.sdf")
@@ -119,9 +121,11 @@ def prepare(assets, output, camera_fps=DEFAULT_CAMERA_FPS, *, link_meshes=False)
         vehicle.write(vehicle_target, encoding="utf-8", xml_declaration=True)
         shutil.copyfile(stock / "bridge.yaml", staged / "bridge.yaml")
         (staged / "runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
-        (staged / "bundle.json").write_text(json.dumps({"version": 1, "negative": False}) + "\n")
+        (staged / "bundle.json").write_text(json.dumps({"version": 1, "negative": negative}) + "\n")
         (staged / "evaluation-truth.json").write_text(json.dumps(
-            {"person": person_pose[:3], "use": "independent evaluation only"}) + "\n")
+            {"person": None if negative else person_pose[:3], "use": "independent evaluation only",
+             "people": [] if negative else [dict(id=person.findtext("name") or "aspire_person_p01",
+                 model="aspire_person_p01", pose=person_pose, position=person_pose[:3], posture="standing")]}) + "\n")
         audit = {
             "asset": str(assets),
             "source_start_sha256": digest(assets / "start.sh"),
@@ -145,8 +149,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--camera-fps", type=float, default=DEFAULT_CAMERA_FPS)
     parser.add_argument("--link-meshes", action="store_true", help="Reference mesh files in the verified asset pack")
+    parser.add_argument("--negative", action="store_true")
     args = parser.parse_args()
-    prepare(args.assets, args.output, args.camera_fps, link_meshes=args.link_meshes)
+    prepare(args.assets, args.output, args.camera_fps, link_meshes=args.link_meshes, negative=args.negative)
 
 
 if __name__ == "__main__":

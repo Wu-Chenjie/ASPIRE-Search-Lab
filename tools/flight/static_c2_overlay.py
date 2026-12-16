@@ -56,7 +56,19 @@ def apply(core):
         if(!task_static_gate_.mayPublish(''')
     s=replace_once(s,'executed_id_<0||executed_done_,task_stop_and_plan_,',
         'executed_id_<0||executed_done_,task_stop_and_plan_&&!moving_publication,')
-    s=replace_once(s,' if(task_static_work_){\n  if(task_static_gate_.published){',''' if(task_static_c2_.enabled){
+    s=replace_once(s,' if(task_static_work_){\n  if(task_static_gate_.published){',''' if(task_stopped_review_){
+  const bool current=executed_id_==task_stopped_proposal_&&
+    !fd_->go_back_&&!fd_->avoid_collision_&&!task_np_policy_.active()&&
+    manager.task_static_events_.refreshExecuting(*task_stopped_review_);
+  const double dwell=task_observe_since_<0.?0.:now-task_observe_since_;
+  if(current&&task_observe_since_<0.)return false;
+  if(current&&dwell<task_static_budget_.observation_s)return true;
+  if(current)manager.task_static_events_.observed(*task_stopped_review_,now);
+  ROS_INFO("STATIC_REVIEW released proposal=%d observed=%d dwell=%.6f sim=%.6f",
+           task_stopped_proposal_,int(current),dwell,now);
+  task_stopped_review_.reset();
+ }
+ if(task_static_c2_.enabled){
   const bool holding=task_static_monitor_.tick(manager.task_static_events_,now,task_static_gate_.min_interval_s,
     [&](const std::vector<double>& identity){
       std_msgs::Float64MultiArray request;request.data=identity;task_static_cancel_pub_.publish(request);

@@ -1,0 +1,19 @@
+{
+  "static_event_min_interval_s": 0.5,
+  "static_review_policy": "bounded",
+  "static_guidance_budget": {
+    "duration_s": 180.0,
+    "reserve_time_s": 10.0,
+    "observation_s": 1.0,
+    "initial_energy_j": 98479.6416,
+    "reserve_energy_j": 5471.0912,
+    "power_upper_w": 547.10912,
+    "model_id": "sitl_rotor_shaft_envelope_180s_v1"
+  },
+  "static_weak_enabled": false,
+  "static_cancel_enabled": false,
+  "static_visibility_config": null,
+  "static_visibility_model_id": null,
+  "static_moving_c2": false,
+  "static_c2_lead_s": null
+}

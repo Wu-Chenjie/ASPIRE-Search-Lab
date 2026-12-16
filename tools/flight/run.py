@@ -109,12 +109,17 @@ def main():
                          help='SITL frontier geometry and finer certified stop candidates')
     profile.add_argument('--sitl-relaxed-execution', action='store_true',
                    help='Compare relaxed in-flight geometry and tracking triggers using PX4 SITL')
+    p.add_argument('--seed', type=int, default=123, help='Gazebo random seed')
+    p.add_argument('--require-static-pair', action='store_true', help='Reject disabled or incomplete static experiments')
     p.add_argument('--scene-spec', type=Path, help='D-owned indoor scene JSON')
     p.add_argument('--detector-manifest', type=Path,
                    help='Local JSON manifest for the YOLO segmentation weights and runtime')
     p.add_argument('--compact-evidence', action='store_true',
                    help='Sample routine telemetry and omit bulk diagnostic data')
     p.add_argument('--output',type=Path,required=True);p.add_argument('--static-guidance-settings',type=Path,help='Validated common static settings JSON for both arms; --bearing-bias selects guided');p.add_argument('--px4-build',type=Path,help='Isolated verified PX4 SITL build directory');p.add_argument('--sim-real-time-factor',type=float,help='Diagnostic pacing only; physics timestep stays unchanged');p.add_argument('--wall-watchdog-seconds',type=float,help='Explicit harness wall budget for slow simulation; never changes flight guards');p.add_argument('--external',type=Path,default=Path('/planner/external'));p.add_argument('--seconds',type=float,default=240);p.add_argument('--budget-clock',choices=['wall','sim'],default='wall');p.add_argument('--negative',action='store_true');p.add_argument('--active-review',action='store_true');p.add_argument('--active-confirmation',action='store_true',help='Opt-in confirmation only after a measured RACER review and fresh RGB-D evidence');p.add_argument('--confirmation-mode',choices=['legacy','strict','hybrid','decoupled','registry'],default='',help='Explicit confirmation mode, independent of active review for fair comparisons');p.add_argument('--registry-cue-fixture',action='store_true',help='Explicit negative SITL-only target-observation ID churn/dropout fixture');p.add_argument('--bearing-bias',action='store_true',help='Opt-in bounded RGB bearing utility in native RACER candidate ranking');p.add_argument('--review-continuation',action='store_true',help='Opt-in bounded native continuation of the same review request');p.add_argument('--stop-and-plan',action='store_true',help='Wait for measured trajectory completion before replanning, independently of perception');p.add_argument('--recover-no-path',action='store_true');p.add_argument('--layout', default='original', help='Named start from the scene specification');p.add_argument('--performance',choices=['legacy','moderate','consistent','bounded-fast'],default='legacy');p.add_argument('--rviz',action='store_true');p.add_argument('--record-video',action='store_true');p.add_argument('--record-debug-evidence',action='store_true');p.add_argument('--prepared',type=Path,help='Generated flyable scene; sensor truth files are not read by decision nodes');p.add_argument('--no-perception',action='store_true');p.add_argument('--vertical-samples',action='store_true',help='Opt-in native viewpoint altitude sampling');p.add_argument('--detector',choices=['hog',*MASK_DETECTORS],default='hog');p.add_argument('--segmentation-weights',default='');p.add_argument('--detector-python-path',default='');p.add_argument('--min-rgb-period-s',type=float,default=.2,help='Minimum spacing between inferred RGB captures; 0 keeps every newest frame only');p.add_argument('--map-projection-stride',type=int,default=8,help='Depth projection pixel stride for the mapper; 4 densifies narrow obstacles');p.add_argument('--fault-injection',choices=['flags','position','dds'],help='Explicit SITL-only application/message or owned-agent interruption fixture');p.add_argument('--map-delay-fixture',action='store_true',help='Explicit SITL-only bounded interruption of the owned depth mapper');a=p.parse_args()
+    if a.require_static_pair and (not a.static_guidance_settings or not a.rviz or not a.record_debug_evidence
+                                  or a.compact_evidence or a.no_perception or a.confirmation_mode!='registry'):
+        p.error('Static experiment requires settings, RViz, full debug evidence and registry')
     if a.prepared and a.scene_spec:
         p.error("choose either --prepared or --scene-spec")
     if a.detector_manifest is not None and (a.no_perception or a.detector != 'yolo11n-seg' or not a.segmentation_weights):
@@ -260,7 +265,8 @@ def main():
             perception_contract = dict(detector=a.detector, weights_sha256=weights_sha256)
             if manifest_sha256 is not None:
                 perception_contract['detector_manifest_sha256'] = manifest_sha256
-            paired = dict(cfg, static_perception_contract=perception_contract)
+            perception_contract.update(presence_min_confidence=.7, presence_min_frames=5, presence_min_span_s=.8)
+            paired = dict(cfg, seed=a.seed, static_perception_contract=perception_contract)
             cfg=apply_static_settings(paired,settings,guided=a.bearing_bias,seconds=a.seconds,budget_clock=a.budget_clock)
         except (OSError,ValueError,KeyError,TypeError) as error:
             warn('static_pair',error)
@@ -280,6 +286,10 @@ def main():
     if cfg.get('static_pair'):
         from aspire_planning.static_pair import common_runtime_digest
         cfg['static_pair']['common_runtime_sha256']=common_runtime_digest(cfg)
+    if a.require_static_pair and (not cfg.get('static_pair') or not cfg.get('static_event_audit')
+                                  or cfg.get('static_event_replan') != a.bearing_bias
+                                  or cfg.get('static_review_policy') not in ('unlimited','fixed','bounded')):
+        p.error('Requested static pair or review policy did not take effect')
     if options['static_cancel_session']:
         session=options['static_cancel_session']
         os.environ['RACER_STATIC_CANCEL_SESSION']=session
@@ -386,9 +396,22 @@ def main():
     from tf2_ros import TransformBroadcaster
     rclpy.init();node=rclpy.create_node('flight_evidence');node.set_parameters([rclpy.parameter.Parameter('use_sim_time',value=True)]);tf=TransformBroadcaster(node)
     pose_history=PoseHistory() if a.record_debug_evidence else None
+    captures = {'rgb':set(), 'depth':set(), 'masks':set()}
+    last_map = None
+    if a.require_static_pair:
+        def fused_map(message):
+            nonlocal last_map
+            if message.data[1] <= a.seconds and node.get_clock().now().nanoseconds <= a.seconds*1e9:
+                last_map = message
+        node.create_subscription(Float64MultiArray, '/baseline/safety_map_0', fused_map, 1)
+        def masks(message):
+            captures['masks'].add(json.loads(message.data)['stamp_ns'])
+        node.create_subscription(String, topics.PERSON_MASKS, masks, 100)
     frames={k:{} for k in ('rgb','depth','ri','di')};last_frame=-1e9;frame_count=0
     if a.record_debug_evidence:
         def image_received(key,msg):
+            if a.require_static_pair and key in captures:
+                captures[key].add(stamp_ns(msg.header))
             q=frames[key];q[stamp_ns(msg.header)]=msg
             while len(q)>30:del q[min(q)]
         for key, kind, stream, channel in [('rgb', Image, 'rgb', 'image'), ('depth', Image, 'depth', 'image'),
@@ -542,7 +565,7 @@ def main():
         start('evaluation',[sys.executable,'-m','tools.flight.evaluation_recorder',str(out),
                             *(['--compact'] if a.compact_evidence else [])])
         start('world_tf',['ros2','run','tf2_ros','static_transform_publisher','--frame-id','map','--child-frame-id','world'])
-        gazebo_proc=start('gazebo',['gz','sim','-r','-s',str(out/'scene.sdf'),'--seed','123'],env=guard_env)
+        gazebo_proc=start('gazebo',['gz','sim','-r','-s',str(out/'scene.sdf'),'--seed',str(a.seed)],env=guard_env)
         if guard_env:
             try:
                 verify_guard_loaded(gazebo_proc,guard_report)
@@ -596,6 +619,10 @@ def main():
                                  '-p', 'segmentation_weights:='+a.segmentation_weights]
                 if a.detector_manifest is not None:
                     detector_args += ['-p', f'detector_manifest:={a.detector_manifest}']
+                if cfg.get('static_pair') and a.static_guidance_settings:
+                    for name, value in cfg['static_perception_contract'].items():
+                        if name.startswith('presence_'):
+                            detector_args += ['-p', f'{name}:={value}']
                 start('person_search', [
                     sys.executable, '-m', 'person_search.node', '--ros-args',
                     '-p', 'use_sim_time:=true', '-p', 'require_estimated_pose:=true',
@@ -720,6 +747,15 @@ def main():
             except OSError as error:
                 warn('core_archive',error)
         report=dict(gazebo_shutdown_guard=guard_report,cpu_profile=cpu_profile.report(),startup=startup_watchdog.report(),deferred_graph_started=deferred_started,registry_cue_fixture=registry_fixture.report() if registry_fixture else None,bearing_bias=a.bearing_bias,confirmation_mode=cfg['confirmation_mode'],review_continuation=a.review_continuation,map_delay_fixture=a.map_delay_fixture,map_delay_state=map_delay.state if map_delay else None,map_delay_brake_seen=map_delay.brake_seen if map_delay else None,execution_safety=cfg['execution_safety'],fault_injection=a.fault_injection,fault_fixture_state=fault.state if fault else None,px4_build=str(build),requested_sim_real_time_factor=requested_rtf,effective_sim_real_time_factor=rtf,harness_wall_watchdog_seconds=a.wall_watchdog_seconds,scope='PX4 SITL dynamics, EKF2 estimated odometry, original guarded executor and native RACER FSM; GNSS-aided simulation, not indoor localization acceptance',wall_s=time.monotonic()-started,budget_clock=a.budget_clock,budget_seconds=a.seconds,budget_end_sim=budget_end_sim,mission_completed=mission_completed,counts=counts,last=last,estimated_path_m=path,max_estimated_height_m=max_z,error=failure,unexpected_exits=unexpected_exits,cleanup=cleanup,layout=a.layout,performance_profile=a.performance,negative=a.negative,active_confirmation=a.active_confirmation,active_review=cfg['active_review'],stop_and_plan=cfg['stop_and_plan'],no_path_recovery=a.recover_no_path,record_video=a.record_video,flight_fixture=os.environ.get('RACER_FLIGHT_FIXTURE','none'),no_perception=a.no_perception,detector=a.detector,detector_python_path=a.detector_python_path,segmentation_weights_sha256=weights_sha256,vertical_samples=a.vertical_samples,prepared_scene=str(a.prepared) if a.prepared else None,captured_pairs=frame_count,code_sha256=source_hashes,native_binary_sha256=native_hash,px4_binary_sha256=evidence_hash(binary,'px4_binary_hash'))
+        report['seed'] = a.seed
+        if a.require_static_pair:
+            np.savez_compressed(out/'capture-stamps.npz', **{k:np.array(sorted(v), dtype=np.int64)
+                                                         for k,v in captures.items()})
+            if last_map is not None:
+                data = np.asarray(last_map.data)
+                np.savez_compressed(out/'final-map.npz', header=data[:10], states=data[10:].astype(np.uint8))
+            else:
+                warn('static_map','No fused map before cutoff')
         report['effective_harness_wall_watchdog_seconds'] = wall_watchdog_seconds
         report['detector_manifest_sha256'] = manifest_sha256
         report['evidence_mode'] = 'compact' if a.compact_evidence else 'full'

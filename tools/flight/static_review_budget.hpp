@@ -6,7 +6,22 @@ namespace racer_task {
 class StaticReviewBudget {
 public:
  enum class Purpose {ConfirmPresence,DisambiguateIdentity,ImprovePosition};
- struct Reservation {std::set<TargetKey> members;TargetKey source;std::string version;double time,seconds,distance;};
+ struct Reservation {std::set<TargetKey> members;TargetKey source;std::string version;double time,seconds,distance,observed=-1.;};
+ std::string policy="legacy";
+ bool budgeted()const{return policy=="legacy"||policy=="bounded";}
+ std::size_t observations(const std::set<TargetKey>& members)const{
+  std::size_t count=0;
+  for(const auto& r:reservations)if(r.observed>=0&&overlap(r.members,members))++count;
+  return count;
+ }
+ double gain(const std::set<TargetKey>& members)const{
+  return policy=="bounded"?std::exp(-std::log(2.)*observations(members)):1.;
+ }
+ void observed(const TargetKey& source,const std::string& version,double now){
+  for(auto& r:reservations)if(r.source==source&&r.version==version&&r.observed<0){
+   r.observed=now;return;
+  }
+ }
  std::size_t component_limit=3,mission_limit=32;
  double cooldown_s=.25,component_seconds=30.,component_distance_m=6.;
  std::vector<Reservation> reservations;
@@ -21,14 +36,18 @@ public:
   if(purpose==Purpose::ImprovePosition)return "precision_only_review_disabled";
   if(confirmed&&purpose==Purpose::ConfirmPresence)return "presence_already_confirmed";
   if(purpose==Purpose::DisambiguateIdentity&&!identity_ambiguous)return "no_identity_question";
-  if(reservations.size()>=mission_limit)return "mission_attempt_limit";
+  if(budgeted()&&reservations.size()>=mission_limit)return "mission_attempt_limit";
   std::size_t count=0;double used_seconds=0,used_distance=0,last=-INFINITY;
   for(const auto&r:reservations)if(overlap(r.members,members)){
-   ++count;used_seconds+=r.seconds;used_distance+=r.distance;last=std::max(last,r.time);
+   if(policy=="legacy"||r.observed>=0)++count;
+   used_seconds+=r.seconds;used_distance+=r.distance;
+   last=std::max(last,policy=="legacy"?r.time:r.observed);
    if(r.source==source&&r.version==version)return "evidence_already_reserved";
   }
+  if(policy=="unlimited")return {};
   if(count>=component_limit)return "component_attempt_limit";
-  if(now<last+cooldown_s)return "component_cooldown";
+  if(policy=="fixed")return {};
+  if(last>=0&&now<last+(policy=="bounded"?4.:cooldown_s))return "component_cooldown";
   if(used_seconds+seconds>component_seconds||used_distance+distance>component_distance_m)return "component_route_budget";
   return {};
  }
@@ -44,7 +63,7 @@ public:
     used_seconds+=other.seconds;used_distance+=other.distance;
    }
    seconds=std::max(seconds,r.seconds);distance=std::max(distance,r.distance);
-   if(used_seconds+seconds>component_seconds||used_distance+distance>component_distance_m)return false;
+   if(budgeted()&&(used_seconds+seconds>component_seconds||used_distance+distance>component_distance_m))return false;
    r.seconds=seconds;r.distance=distance;return true;
   }
   return false;

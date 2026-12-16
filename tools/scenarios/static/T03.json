@@ -1,0 +1,9 @@
+{
+  "scene": "HaxA7YrQdEC",
+  "source_start": [0.92168474, -2.03417969, 1.5],
+  "people": [
+    {"model": "quay_cradled_arm", "pose": [10.35, 5.15, -0.017, 0, 0, 1.57], "height": 1.843, "posture": "standing"},
+    {"model": "quay_seated_tucked", "pose": [13.75, 7.8, 0.01, 0, 0, 0], "height": 0.977, "posture": "seated"},
+    {"model": "quay_side_curled", "pose": [9.4, 4.0, 0.012, 0, 0, 0], "height": 0.552, "posture": "lying"}
+  ]
+}

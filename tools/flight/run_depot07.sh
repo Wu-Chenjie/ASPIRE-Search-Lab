@@ -68,21 +68,36 @@ python3 -B -m tools.flight.build_gazebo_guard "$out/gazebo-guard"
 export RACER_GZ_SHUTDOWN_GUARD="$out/gazebo-guard/libgz_sensor_stop_guard.so"
 scene_evidence_args=()
 flight_evidence_args=()
-if [[ "${ASPIRE_FULL_EVIDENCE:-0}" != 1 ]]; then
+guidance=(--bearing-bias)
+if [[ -n "${ASPIRE_STATIC_SETTINGS:-}" ]]; then
+    case "${ASPIRE_ARM:?Set baseline or guided}" in
+        baseline) guidance=() ;;
+        guided) ;;
+        *) echo "Invalid static arm" >&2; exit 1 ;;
+    esac
+    flight_evidence_args+=(--static-guidance-settings "$ASPIRE_STATIC_SETTINGS" --require-static-pair
+                           --record-debug-evidence --seed "${ASPIRE_SEED:?Set the paired seed}")
+elif [[ "${ASPIRE_FULL_EVIDENCE:-0}" != 1 ]]; then
     scene_evidence_args+=(--link-meshes)
     flight_evidence_args+=(--compact-evidence)
 fi
-python3 -B -m tools.scenarios.depot07 --assets "$assets" --output "$out/scene" --camera-fps "${ASPIRE_CAMERA_FPS:-60}" "${scene_evidence_args[@]}"
+prepared="$out/scene"
+if [[ -n "${ASPIRE_STATIC_SETTINGS:-}" && -n "${ASPIRE_PREPARED:-}" ]]; then
+    prepared="$ASPIRE_PREPARED"
+else
+    if [[ "${ASPIRE_NEGATIVE:-0}" == 1 ]]; then scene_evidence_args+=(--negative); fi
+    python3 -B -m tools.scenarios.depot07 --assets "$assets" --output "$prepared" --camera-fps "${ASPIRE_CAMERA_FPS:-60}" "${scene_evidence_args[@]}"
+fi
 
 printf 'RViz during the run: http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale\n'
 printf 'Launch log: %s\n' "$out/launch.log"
 # Floor 1/60 s to whole nanoseconds so both 16,666,666 and 16,666,667 ns frames qualify.
 timeout -s INT -k 45s 770s python3 -B -m tools.flight.run \
-    --prepared "$out/scene" --output "$out/run" \
+    --prepared "$prepared" --output "$out/run" \
     --external /planner/external --px4-build /opt/aspire/build/px4-sitl \
     --confirmation-mode registry \
     "${detector_args[@]}" "${flight_evidence_args[@]}" \
-    --stop-and-plan --recover-no-path --bearing-bias --rviz --sim-real-time-factor "${ASPIRE_SIM_REAL_TIME_FACTOR:-0.42}" \
+    --stop-and-plan --recover-no-path "${guidance[@]}" --rviz --sim-real-time-factor "${ASPIRE_SIM_REAL_TIME_FACTOR:-0.42}" \
     --min-rgb-period-s "${ASPIRE_MIN_RGB_PERIOD_S:-0.016666666}" --map-projection-stride "${ASPIRE_MAP_PROJECTION_STRIDE:-4}" \
     --budget-clock sim --seconds 180 --wall-watchdog-seconds 700 \
     > "$out/launch.log" 2>&1 &

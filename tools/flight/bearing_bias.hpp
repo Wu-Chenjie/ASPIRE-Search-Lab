@@ -56,6 +56,7 @@ public:
   bool allow_weak=false,weak_event=false;
   double weak_max_extra_cost=-1.,weak_max_extra_path_m=-1.;
   DiscoveryMemory discovery;
+  double review_gain=1.;
   double ttl=20.,discount=.5,max_cost_ratio=1.5,active_budget_s=120.;
   int per_cue_limit=4,mission_limit=12;
   int selections=0;double active_since=-1.;bool original_next=false;
@@ -119,7 +120,7 @@ public:
     auto delta=bdSub(candidate.point,c.origin);
     out.lateral_baseline=std::abs(delta[0]*c.direction[1]-delta[1]*c.direction[0])/horizontal;
     out.view_diversity=.5+.5*std::min(1.,out.lateral_baseline/.6);
-    out.age_factor=event_driven_static?1.:(persistent?discovery_value:1.-out.age/ttl);
+    out.age_factor=event_driven_static?review_gain:(persistent?discovery_value:1.-out.age/ttl);
     out.value=c.confidence*out.heading_alignment*out.view_diversity*out.age_factor/(1.+c.coverage+(event_driven_static?0:c.uses));
     out.reason=out.value>0?"directional_observation_opportunity":"camera_heading_outside_bearing_attention";
     return out;

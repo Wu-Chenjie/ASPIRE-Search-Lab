@@ -111,7 +111,12 @@ def static_event_parameters(hello):
         raise ValueError('Moving C2 requires explicit cancellation, safety, fallback stop-and-plan and positive lead')
     if moving and hello.get('min_time',True) is not False:
         raise ValueError('Moving C2 requires explicit min_time=false for fixed-knot boundary constraints')
-    return {**extra,**weak_limits,'search.static_moving_c2':moving,'search.static_c2_lead_s':float(lead),'search.static_cancel_session':session,'search.static_weak_enabled':weak,'search.static_event_replan':enabled,'search.static_event_audit':audit,
+    policy = hello.get('static_review_policy', 'legacy')
+    if policy not in ('legacy', 'unlimited', 'fixed', 'bounded'):
+        raise ValueError('Unknown static review policy')
+    if policy != 'legacy' and (moving or hello.get('static_cancel_enabled')):
+        raise ValueError('Review ablations use stopped execution without cancellation')
+    return {'search.static_review_policy':policy, **extra,**weak_limits,'search.static_moving_c2':moving,'search.static_c2_lead_s':float(lead),'search.static_cancel_session':session,'search.static_weak_enabled':weak,'search.static_event_replan':enabled,'search.static_event_audit':audit,
             'search.static_event_min_interval_s':float(interval)}
 
 

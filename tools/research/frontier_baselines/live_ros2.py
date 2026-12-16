@@ -240,6 +240,7 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                                      no_path_recovery=self.config.get('no_path_recovery',False),stop_and_plan=self.config.get('stop_and_plan',False),active_review=self.config.get('active_review',False),recover_frontiers=self.config.get('recover_frontiers',self.config.get('active_review',False)),
                                      confirmation_mode=self.config.get('confirmation_mode',''),bearing_bias=self.config.get('bearing_bias',False),
                                      static_event_replan=self.config.get('static_event_replan',False),static_event_audit=self.config.get('static_event_audit',False),
+                                     static_review_policy=self.config.get('static_review_policy','legacy'),
                                      static_cancel_session=self.static_cancel_session,
                                      static_cancel_enabled=self.config.get('static_cancel_enabled',False),
                                      static_moving_c2=self.static_moving_c2,static_c2_lead_s=self.config.get('static_c2_lead_s',-1.),

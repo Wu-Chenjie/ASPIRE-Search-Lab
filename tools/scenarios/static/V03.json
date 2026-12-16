@@ -1,0 +1,8 @@
+{
+  "scene": "k1cupFYWXJ6",
+  "source_start": [-0.29342651, -0.38761425, -13.45],
+  "people": [
+    {"model": "artec_standing", "pose": [11.8, 12.8, 0.01630855514470042, 0, 0, 0], "height": 1.789, "posture": "standing"},
+    {"model": "artec_standing", "pose": [13.0, 12.8, 0.01630855514470042, 0, 0, 0], "height": 1.789, "posture": "standing"}
+  ]
+}

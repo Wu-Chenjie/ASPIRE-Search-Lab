@@ -227,6 +227,9 @@ using namespace racer_task;
 struct Manager {StaticGuidanceEvents task_static_events_;std::optional<StaticGuidanceEvents::Work> task_static_evaluation_;};
 struct FastExplorationFSM {
  StaticC2Gate task_static_c2_;StaticExecutionMonitor task_static_monitor_;
+ std::optional<StaticGuidanceEvents::Work> task_stopped_review_;
+ int task_stopped_proposal_=-1;
+ double task_observe_since_=-1.;
  StaticCancellation task_static_cancel_;StaticReplanGate task_static_gate_;
  std::optional<StaticGuidanceEvents::Work> task_static_work_;
  std::unique_ptr<int> executed_data_=std::make_unique<int>(1);int executed_id_=7;
@@ -234,6 +237,7 @@ struct FastExplorationFSM {
  std::shared_ptr<Manager> expl_manager_=std::make_shared<Manager>();
  void taskStaticExecutionFeedback(int,bool,int,bool,double=0.,double=0.);
 };
+#define ROS_INFO(...) ((void)0)
 #include "static_c2_methods.cpp"
 TargetObservation cue(int id){TargetObservation o;o.key={"uav0","s",static_cast<std::uint64_t>(id)};o.sequence=1;
  o.first=1.;o.capture=1.4;o.frame_version="map";o.has_bearing=true;
@@ -335,7 +339,21 @@ void checkConfirmationAfterIntegratedArrival(bool confirmed_after_arrival){
  monitor.feedback(-1,false,6.1,1.);
  assert(!monitor.tick(inbox,6.1,.5,send)&&monitor.size()==0);
 }
-int main(){checkSameEntityReservation();checkExecutingTaskPastCaptureTTL();
+void checkStoppedReview(){
+ FastExplorationFSM f;
+ auto& inbox=f.expl_manager_->task_static_events_;inbox.review_budget.policy="bounded";
+ TargetRegistry registry;registry.ingest(cue(1),1.4);inbox.sync(registry,1.4);
+ f.task_static_cancel_.session=123;bind(f,12);
+ f.taskStaticExecutionFeedback(7,false,12,false,2.,1.);
+ assert(!f.task_stopped_review_);
+ f.executed_id_=12;f.taskStaticExecutionFeedback(12,false,12,false,2.5,1.);
+ assert(f.task_stopped_review_&&f.task_observe_since_<0);
+ inbox.finish(f.task_static_work_->token); f.task_static_work_.reset();
+ f.taskStaticExecutionFeedback(12,true,12,false,3.,1.);
+ f.taskStaticExecutionFeedback(12,true,12,false,3.5,1.);
+ assert(f.task_observe_since_==3.);
+}
+int main(){checkStoppedReview();checkSameEntityReservation();checkExecutingTaskPastCaptureTTL();
  checkConfirmationAfterIntegratedArrival(false);checkConfirmationAfterIntegratedArrival(true);
  FastExplorationFSM f;f.task_static_c2_.enabled=true;f.task_static_cancel_.session=123;
  TargetRegistry r;r.ingest(cue(1),1.4);r.ingest(cue(2),1.4);

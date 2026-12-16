@@ -1,4 +1,5 @@
 """Add one stationary scan to unchanged HM3D geometry; simulator/evaluation only."""
+import sys
 import argparse,hashlib,json,math,shutil
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -68,10 +69,49 @@ def prepare(base,out,person=None,static=False,negative=False,person_pose=None,st
     (out/'evaluation-truth.json').write_text(json.dumps(report,indent=2))
 
 
+def prepare_people(base, out, spec_path, negative=False):
+    """Add a multi-person flight layout using the same local model packs as room.py."""
+    from tools.scenarios.room import vector
+    spec = json.loads(spec_path.read_text())
+    audit = json.loads((base/'scene-audit.json').read_text())
+    if audit['scene'] != spec['scene'] or audit['static'] or audit['requested_source_start'] != spec['source_start']:
+        raise ValueError('Layout does not match prepared flight geometry and start')
+    prepare(base, out, negative=True)
+    tree = ET.parse(out/'scene.sdf')
+    world = tree.find('world')
+    people = []
+    for actor in ([] if negative else spec['people']):
+        name = f'survivor_{len(people)+1:02}'
+        model = actor['model']
+        if not model.isidentifier():
+            raise ValueError('Invalid person model')
+        pose = vector(actor['pose'], 6)
+        if not (out/'models'/model).exists():
+            shutil.copytree(spec_path.parent/'models'/model, out/'models'/model)
+        inc = ET.SubElement(world, 'include')
+        set_text(inc, 'uri', 'model://'+model)
+        set_text(inc, 'name', name)
+        set_text(inc, 'static', 'true')
+        set_text(inc, 'pose', ' '.join(map(str, pose)))
+        people.append(dict(actor, id=name, position=pose[:3]))
+    tree.write(out/'scene.sdf')
+    truth = json.loads((out/'evaluation-truth.json').read_text())
+    truth.pop('person')
+    truth.update(people=people, map_sha256=audit['source_sha256'])
+    (out/'evaluation-truth.json').write_text(json.dumps(truth, indent=2))
+    (out/'bundle.json').write_text(json.dumps(dict(version=1, negative=negative)))
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--base',required=True,type=Path);p.add_argument('--output',required=True,type=Path)
+    p.add_argument('--people',type=Path,help='Flight layout JSON with sibling models/')
     p.add_argument('--person',type=Path,help='Person mesh required for positive scenes');p.add_argument('--static',action='store_true');p.add_argument('--negative',action='store_true')
     p.add_argument('--pose',nargs=6,type=float,help='Offline simulator/evaluation person xyz/rpy; never runtime goals')
     p.add_argument('--views',type=Path,help='Offline JSON with four hand-positioned static lens views');a=p.parse_args()
+    if a.people:
+        if a.person or a.static or a.pose or a.views:
+            p.error('--people selects multi-person flight only')
+        prepare_people(a.base, a.output, a.people, a.negative)
+        sys.exit(0)
     if a.person is None and not a.negative:p.error('--person is required for positive scenes')
     prepare(a.base,a.output,a.person,a.static,a.negative,a.pose,json.loads(a.views.read_text()) if a.views else None)

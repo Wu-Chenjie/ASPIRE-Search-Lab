@@ -60,6 +60,7 @@ public:
   std::string budget_version;
   std::uint64_t source_episode=0,visibility_revision=0;
   bool extended_identity=false,priority=false;
+  double gain=1.;
   double paired_capture=-1.; // Used on the manager's stopped-solve copy.
  };
  struct Stats {std::size_t entities=0,pending=0,active=0;std::uint64_t enqueued=0,coalesced=0,invalidated=0;std::size_t waiting=0;std::uint64_t readiness_updates=0,readiness_checks=0;};
@@ -145,6 +146,8 @@ public:
     // Retain the best admitted tier through brief weak/missing captures. A
     // confidence oscillation is not an upgrade and must not invalidate a solve.
     const bool rising=supported&&(new_episode||tier>seen.tier);
+    const bool followup=s.review_after>=0.&&o.capture>=s.review_after&&tier==2;
+    if(followup)s.review_after=-1.;
     const bool refreshed=s.awaiting_refresh&&s.awaiting_refresh->key==k&&
       o.capture>s.awaiting_refresh->capture&&o.identity_input=="completed"&&
       r.compatibleFrames(o,*s.awaiting_refresh)&&tier==2;
@@ -160,7 +163,7 @@ public:
     }
     if(supported&&(!s.remembered||tier==2||
        !bearingNavigationSupported(s.remembered->confidence,s.remembered->support,s.remembered->support_first,s.remembered->capture)))s.remembered=o;
-    if((rising||refreshed)&&!s.confirmed){
+    if((rising||refreshed||followup)&&!s.confirmed){
      if(new_episode){s.wait_deadline=0;s.wait_closed=false;}
      if(s.pending)++coalesced_;else ++enqueued_;
      const bool old_strong=s.pending&&bearingNavigationSupported(s.pending->confidence,s.pending->support,s.pending->support_first,s.pending->capture);
@@ -279,6 +282,7 @@ public:
   if(best==states_.end())return {};
   auto&s=best->second;Work w{++token_,s.generation,best->first,*s.pending,s.members};
   w.budget_version=budgetVersion(w.evidence,s.visibility_revision);
+  w.gain=review_budget.gain(w.members);
   auto& seen=seen_.at(w.evidence.key);
   w.source_episode=seen.episode;
   w.visibility_revision=s.visibility_revision;
@@ -302,6 +306,15 @@ public:
  void setExecutingSources(std::set<TargetKey> sources){
   std::lock_guard<std::mutex> lock(mutex_);
   executing_sources_=std::move(sources);
+ }
+ void observed(const Work& work,double now){
+  std::lock_guard<std::mutex> lock(mutex_);
+  review_budget.observed(work.evidence.key,work.budget_version,now);
+  auto state=states_.find(work.entity);
+  if(state!=states_.end()&&!state->second.confirmed){
+   // Only a new qualified capture can reopen an unconfirmed stopped review.
+   state->second.review_after=now+(review_budget.policy=="bounded"?4.:0.);
+  }
  }
  bool reserveRoute(std::uint64_t token,double seconds,double distance){
   std::lock_guard<std::mutex> lock(mutex_);
@@ -396,7 +409,7 @@ private:
   std::optional<TargetObservation> pending,remembered,awaiting_refresh;
   std::optional<ReservationKey> retry_reservation;
   std::string visibility="unknown";
-  double wait_until=0,wait_deadline=0;
+  double wait_until=0,wait_deadline=0,review_after=-1.;
   bool wait_closed=false;
  };
  static std::string budgetVersion(const TargetObservation&o,std::uint64_t visibility_revision){
