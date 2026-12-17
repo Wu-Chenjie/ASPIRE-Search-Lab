@@ -429,8 +429,9 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                 checks.update(validate_stop=lambda c:stopping_reserve(c,0.,runtime),reserve_horizon=REACTION_HORIZON)
             elif self.safety_enabled and not moving and self.config.get('static_pair'):
                 # Keep the full strict tube for departure, including from a
-                # close launch wall. Reserve extra headroom at each new stop.
-                terminal=ExecutionCorridor(self.replica.map,self.native_safety,margin=TRACKING_MARGIN+.05)
+                # close launch wall. Reserve half a voxel at each new stop.
+                terminal=ExecutionCorridor(self.replica.map,self.native_safety,
+                                           margin=TRACKING_MARGIN+0.5*self.replica.map.resolution)
                 def check_terminal(candidate):
                     point=candidate.sample(candidate.duration)[0]
                     if not terminal.box_safe(point,point):
