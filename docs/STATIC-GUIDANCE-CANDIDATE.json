@@ -1,0 +1,304 @@
+{
+  "version": "static-guidance-design-v3",
+  "status": "draft",
+  "scope": "direct_static_targets_only",
+  "primary_metric": "unique_true_confirmed_targets_within_fixed_time_budget",
+  "localization_is_discovery_gate": false,
+  "baseline": "same_common_racer_stack_guidance_off",
+  "treatment": "same_common_racer_stack_guidance_on",
+  "shared_detector_required": true,
+  "shared_confirmation_and_identity_required": true,
+  "false_positive_cap": 0,
+  "false_positive_cap_status": "candidate_only_incomplete_validation",
+  "confirmed_targets_active_localization_detours": false,
+  "navigation_measurement_contract": {
+    "confidence_min_inclusive": 0.5,
+    "frames_min": 3,
+    "span_min_s": 0.4,
+    "support_window_s": 2.0,
+    "native_span_arithmetic_tolerance_s": 1e-09
+  },
+  "unchanged_visual_confirmation_contract": {
+    "confidence_min_inclusive": 0.7,
+    "frames_min": 5,
+    "span_min_s": 0.8
+  },
+  "metrics": [
+    "unique_true_discoveries",
+    "false_positives",
+    "identity_uncertain",
+    "duplicates",
+    "confirmation_latency",
+    "occlusion_reacquisition_rate_and_latency",
+    "extra_path_and_time",
+    "coverage",
+    "effective_visible_misses",
+    "scheduler_and_association_compute_cost",
+    "stale_results",
+    "event_to_action_latency",
+    "handoff_continuity",
+    "safety_faults",
+    "audit_drops",
+    "localization_accuracy_separately"
+  ],
+  "false_positive_cap_units": "maximum_false_discoveries_per_complete_run_in_each_arm",
+  "validation_ids": [
+    "V01-H-s17",
+    "V01-H-s41",
+    "V01-V-s17",
+    "V01-V-s41",
+    "V01-N-s17",
+    "V01-N-s41",
+    "V02-s17",
+    "V02-s41",
+    "V02-N-s17",
+    "V02-N-s41",
+    "V03-s17",
+    "V03-s41",
+    "V03-N-s17",
+    "V03-N-s41"
+  ],
+  "test_ids": [
+    "T01-s101",
+    "T01-s211",
+    "T01-s307",
+    "T01-s401",
+    "T01-N-s101",
+    "T01-N-s211",
+    "T01-N-s307",
+    "T01-N-s401",
+    "T02-s101",
+    "T02-s211",
+    "T02-s307",
+    "T02-s401",
+    "T02-N-s101",
+    "T02-N-s211",
+    "T02-N-s307",
+    "T02-N-s401",
+    "T03-s101",
+    "T03-s211",
+    "T03-s307",
+    "T03-s401",
+    "T03-N-s101",
+    "T03-N-s211",
+    "T03-N-s307",
+    "T03-N-s401",
+    "T04-s101",
+    "T04-s211",
+    "T04-s307",
+    "T04-s401",
+    "T04-N-s101",
+    "T04-N-s211",
+    "T04-N-s307",
+    "T04-N-s401"
+  ],
+  "frozen_at": null,
+  "time_budget_s": 180,
+  "detector_sha256": "60888ff5f227bdb89e0709b438afd4692b1e272c73e444d5f797b7f76dbb96c8",
+  "confirmation_sha256": "daced106107fec604b05be08fa92e6bf3c20284a488522fb9a7f541fff7a192e",
+  "identity_sha256": "232b6c82ba222b170498df00ef270fc04ff8897207fca987faa199a051d800fa",
+  "validation_evidence_sha256": "f6e7b19547adbe09c4b826e6798034b1bd9ec418f4ae310444e79356aae9734d",
+  "common_stack_sha256": "c890bfb7243330b3f48ce9f4eb569ce26e6a6996171cfccf9aed8c84a6219702",
+  "resource_budget_sha256": "374af042face66a59f7dd9e336889bbb1fb9031f5681b29683c43bced62c2980",
+  "case_specs": {
+    "T01-s101": {
+      "seed": 101,
+      "scene_sha256": "b84df30aa3e0136e5e12ecbae2818b1b86a753de62642c623aaa5d2fa2716b57",
+      "common_runtime_sha256": "c9238246911c65c8c6fd76aa428e57d7f60f5919c2a44fd4324fc9600e1f2d4b"
+    },
+    "T01-s211": {
+      "seed": 211,
+      "scene_sha256": "b84df30aa3e0136e5e12ecbae2818b1b86a753de62642c623aaa5d2fa2716b57",
+      "common_runtime_sha256": "cd08f9d39be8da5ecab551ba3d84e42ab274641b7fdbc91ec3d3b4cf34cc4e00"
+    },
+    "T01-s307": {
+      "seed": 307,
+      "scene_sha256": "b84df30aa3e0136e5e12ecbae2818b1b86a753de62642c623aaa5d2fa2716b57",
+      "common_runtime_sha256": "3bce251e66d43f2fce023fc6ece095b07e070a7a8900958fb6e64c37f8c3301a"
+    },
+    "T01-s401": {
+      "seed": 401,
+      "scene_sha256": "b84df30aa3e0136e5e12ecbae2818b1b86a753de62642c623aaa5d2fa2716b57",
+      "common_runtime_sha256": "872b420f910730e7c17d6f4b40a11f4549526de248645a0194738d68732bebb2"
+    },
+    "T01-N-s101": {
+      "seed": 101,
+      "scene_sha256": "1355e6a8c26953c1189acdbf70f6ef70d06f886dabe729b04ee18cef56998b36",
+      "common_runtime_sha256": "c9238246911c65c8c6fd76aa428e57d7f60f5919c2a44fd4324fc9600e1f2d4b"
+    },
+    "T01-N-s211": {
+      "seed": 211,
+      "scene_sha256": "1355e6a8c26953c1189acdbf70f6ef70d06f886dabe729b04ee18cef56998b36",
+      "common_runtime_sha256": "cd08f9d39be8da5ecab551ba3d84e42ab274641b7fdbc91ec3d3b4cf34cc4e00"
+    },
+    "T01-N-s307": {
+      "seed": 307,
+      "scene_sha256": "1355e6a8c26953c1189acdbf70f6ef70d06f886dabe729b04ee18cef56998b36",
+      "common_runtime_sha256": "3bce251e66d43f2fce023fc6ece095b07e070a7a8900958fb6e64c37f8c3301a"
+    },
+    "T01-N-s401": {
+      "seed": 401,
+      "scene_sha256": "1355e6a8c26953c1189acdbf70f6ef70d06f886dabe729b04ee18cef56998b36",
+      "common_runtime_sha256": "872b420f910730e7c17d6f4b40a11f4549526de248645a0194738d68732bebb2"
+    },
+    "T02-s101": {
+      "seed": 101,
+      "scene_sha256": "c03a0f88e64a9bac5cc4a0bc961319014fe65f7be747b2e3bb5d34c66df031bf",
+      "common_runtime_sha256": "65e7ed667e3dea0dc819b40c684c52fb5a825618bdc0422a72e068ada07f1fd4"
+    },
+    "T02-s211": {
+      "seed": 211,
+      "scene_sha256": "c03a0f88e64a9bac5cc4a0bc961319014fe65f7be747b2e3bb5d34c66df031bf",
+      "common_runtime_sha256": "d1fa59d5b827a956ee7fc2e3a5cd85b40657ce98bda06209d3e327a50b696441"
+    },
+    "T02-s307": {
+      "seed": 307,
+      "scene_sha256": "c03a0f88e64a9bac5cc4a0bc961319014fe65f7be747b2e3bb5d34c66df031bf",
+      "common_runtime_sha256": "ec1a34e36241fde2dcfac4685b927165cfa2a9f490bc604139aa8d3f0df30d78"
+    },
+    "T02-s401": {
+      "seed": 401,
+      "scene_sha256": "c03a0f88e64a9bac5cc4a0bc961319014fe65f7be747b2e3bb5d34c66df031bf",
+      "common_runtime_sha256": "a42113bd8d1af664ff359e38ac49f5e819053aa47c3a30223ab0db0961075cc3"
+    },
+    "T02-N-s101": {
+      "seed": 101,
+      "scene_sha256": "dc741b6b372c1f210f116c2fa901d38e6698ae6d2ad3ede3d554b4d215ff45ab",
+      "common_runtime_sha256": "65e7ed667e3dea0dc819b40c684c52fb5a825618bdc0422a72e068ada07f1fd4"
+    },
+    "T02-N-s211": {
+      "seed": 211,
+      "scene_sha256": "dc741b6b372c1f210f116c2fa901d38e6698ae6d2ad3ede3d554b4d215ff45ab",
+      "common_runtime_sha256": "d1fa59d5b827a956ee7fc2e3a5cd85b40657ce98bda06209d3e327a50b696441"
+    },
+    "T02-N-s307": {
+      "seed": 307,
+      "scene_sha256": "dc741b6b372c1f210f116c2fa901d38e6698ae6d2ad3ede3d554b4d215ff45ab",
+      "common_runtime_sha256": "ec1a34e36241fde2dcfac4685b927165cfa2a9f490bc604139aa8d3f0df30d78"
+    },
+    "T02-N-s401": {
+      "seed": 401,
+      "scene_sha256": "dc741b6b372c1f210f116c2fa901d38e6698ae6d2ad3ede3d554b4d215ff45ab",
+      "common_runtime_sha256": "a42113bd8d1af664ff359e38ac49f5e819053aa47c3a30223ab0db0961075cc3"
+    },
+    "T03-s101": {
+      "seed": 101,
+      "scene_sha256": "2c6babdce5fb46147086972b729a08b9bce3a389c790985a097fb6f8d870b55a",
+      "common_runtime_sha256": "4e5d3fce526a0bf1f31a7ddf2181b8803611c6444ddb0394a65491d9a388ca1d"
+    },
+    "T03-s211": {
+      "seed": 211,
+      "scene_sha256": "2c6babdce5fb46147086972b729a08b9bce3a389c790985a097fb6f8d870b55a",
+      "common_runtime_sha256": "48eb7111f3e393cad926c4abe77b5be13ec74105562c62970ffb5a83ead6d41e"
+    },
+    "T03-s307": {
+      "seed": 307,
+      "scene_sha256": "2c6babdce5fb46147086972b729a08b9bce3a389c790985a097fb6f8d870b55a",
+      "common_runtime_sha256": "2313f8e539c513621d1e79bb52d5c65d3e842e477cda8700c865760b012a962d"
+    },
+    "T03-s401": {
+      "seed": 401,
+      "scene_sha256": "2c6babdce5fb46147086972b729a08b9bce3a389c790985a097fb6f8d870b55a",
+      "common_runtime_sha256": "5d1a4639139d06ad1451e233a23df3d6ed575f487fd41e2d9ebfe9c99d8a27b3"
+    },
+    "T03-N-s101": {
+      "seed": 101,
+      "scene_sha256": "0d6d22061e71e1dafc0eb9ef0c100d4c190c9a8e75e3682b3552acc2c78d04c6",
+      "common_runtime_sha256": "4e5d3fce526a0bf1f31a7ddf2181b8803611c6444ddb0394a65491d9a388ca1d"
+    },
+    "T03-N-s211": {
+      "seed": 211,
+      "scene_sha256": "0d6d22061e71e1dafc0eb9ef0c100d4c190c9a8e75e3682b3552acc2c78d04c6",
+      "common_runtime_sha256": "48eb7111f3e393cad926c4abe77b5be13ec74105562c62970ffb5a83ead6d41e"
+    },
+    "T03-N-s307": {
+      "seed": 307,
+      "scene_sha256": "0d6d22061e71e1dafc0eb9ef0c100d4c190c9a8e75e3682b3552acc2c78d04c6",
+      "common_runtime_sha256": "2313f8e539c513621d1e79bb52d5c65d3e842e477cda8700c865760b012a962d"
+    },
+    "T03-N-s401": {
+      "seed": 401,
+      "scene_sha256": "0d6d22061e71e1dafc0eb9ef0c100d4c190c9a8e75e3682b3552acc2c78d04c6",
+      "common_runtime_sha256": "5d1a4639139d06ad1451e233a23df3d6ed575f487fd41e2d9ebfe9c99d8a27b3"
+    },
+    "T04-s101": {
+      "seed": 101,
+      "scene_sha256": "b6e71f8d9935dcd0bb640abf783eac0d5c96b9ea6815da93ae412c13df29294e",
+      "common_runtime_sha256": "446e8f9e3c443d938df171aacffcc66bbcc5ae538efa5e95bb65b44dfc16df9c"
+    },
+    "T04-s211": {
+      "seed": 211,
+      "scene_sha256": "b6e71f8d9935dcd0bb640abf783eac0d5c96b9ea6815da93ae412c13df29294e",
+      "common_runtime_sha256": "a3c39e687735af4200d20c50ea798e3b5a3125f4047cb39258faf1f768c355d6"
+    },
+    "T04-s307": {
+      "seed": 307,
+      "scene_sha256": "b6e71f8d9935dcd0bb640abf783eac0d5c96b9ea6815da93ae412c13df29294e",
+      "common_runtime_sha256": "fe99ab9cd3e6e22cc1f8a555981572c9d2e3333e27189519378c549ad57ea37f"
+    },
+    "T04-s401": {
+      "seed": 401,
+      "scene_sha256": "b6e71f8d9935dcd0bb640abf783eac0d5c96b9ea6815da93ae412c13df29294e",
+      "common_runtime_sha256": "c01f14fede05feba7de36a5bfb47500872273eb90e48cedaa57e395a45aee940"
+    },
+    "T04-N-s101": {
+      "seed": 101,
+      "scene_sha256": "187cc1fcaa7f75b04bb4bed5400e9e304a2642b334fe5b470948567a1335d07d",
+      "common_runtime_sha256": "446e8f9e3c443d938df171aacffcc66bbcc5ae538efa5e95bb65b44dfc16df9c"
+    },
+    "T04-N-s211": {
+      "seed": 211,
+      "scene_sha256": "187cc1fcaa7f75b04bb4bed5400e9e304a2642b334fe5b470948567a1335d07d",
+      "common_runtime_sha256": "a3c39e687735af4200d20c50ea798e3b5a3125f4047cb39258faf1f768c355d6"
+    },
+    "T04-N-s307": {
+      "seed": 307,
+      "scene_sha256": "187cc1fcaa7f75b04bb4bed5400e9e304a2642b334fe5b470948567a1335d07d",
+      "common_runtime_sha256": "fe99ab9cd3e6e22cc1f8a555981572c9d2e3333e27189519378c549ad57ea37f"
+    },
+    "T04-N-s401": {
+      "seed": 401,
+      "scene_sha256": "187cc1fcaa7f75b04bb4bed5400e9e304a2642b334fe5b470948567a1335d07d",
+      "common_runtime_sha256": "c01f14fede05feba7de36a5bfb47500872273eb90e48cedaa57e395a45aee940"
+    }
+  },
+  "validation_maps": [
+    "V01",
+    "V02",
+    "V03"
+  ],
+  "test_maps": [
+    "T01",
+    "T02",
+    "T03",
+    "T04"
+  ],
+  "freeze_ready": false,
+  "settings": {
+    "static_event_min_interval_s": 0.5,
+    "static_review_policy": "bounded",
+    "static_guidance_budget": {
+      "duration_s": 180.0,
+      "reserve_time_s": 10.0,
+      "observation_s": 1.0,
+      "initial_energy_j": 98479.6416,
+      "reserve_energy_j": 5471.0912,
+      "power_upper_w": 547.10912,
+      "model_id": "sitl_rotor_shaft_envelope_180s_v1"
+    },
+    "static_weak_enabled": false,
+    "static_cancel_enabled": false,
+    "static_visibility_config": null,
+    "static_visibility_model_id": null,
+    "static_moving_c2": false,
+    "static_c2_lead_s": null
+  },
+  "formal_order": {
+    "101": "0312",
+    "211": "3021",
+    "307": "1203",
+    "401": "2130"
+  },
+  "ablation_specs_sha256": "9a1a55f008f41c0527d5c840ad89c9e0be4ba0f04d53c34f28041a3d023a81fb",
+  "validated_commit": "f82e19303812c0fd72b9d9a43b52211224dca448"
+}
