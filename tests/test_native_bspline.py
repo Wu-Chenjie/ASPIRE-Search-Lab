@@ -108,11 +108,13 @@ def test_next_brake_duration_is_checked_before_shortening_native_prefix(monkeypa
     assert gate.safe_curve(stopped)
 
 
-def test_stopping_reserve_rejection_tries_another_brake_at_same_prefix():
+@pytest.mark.parametrize('frontier', [False, True])
+def test_stopping_reserve_rejection_tries_another_brake_at_same_prefix(frontier,monkeypatch):
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
     packet = dict(order=3, knots=list(np.arange(-3, 6)*.5),
                   points=[[i*.0375, 0, 1.5] for i in range(5)], yaw_points=[0.]*5, yaw_dt=.5)
     native = native_trajectory(packet)
-    gate = SimpleNamespace(frontier_sitl=True, safe_curve=lambda c: True, safe_path=lambda p: True)
+    gate = SimpleNamespace(frontier_sitl=frontier, safe_curve=lambda c: True, safe_path=lambda p: True)
     checked = []
 
     def validate_stop(candidate):

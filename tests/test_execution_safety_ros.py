@@ -28,6 +28,7 @@ from annual_runtime.static_cancel_gateway import StaticCancelGateway
 class AdapterFixture(StaticCancelGateway, SimpleNamespace):
     """Original adapter callbacks with the real default-disabled cancel gateway."""
     def __init__(self, **fields):
+        fields.setdefault("config", {})
         super().__init__(**fields)
         self._static_gateway_setup('')
         self.collision_stop_enabled=False

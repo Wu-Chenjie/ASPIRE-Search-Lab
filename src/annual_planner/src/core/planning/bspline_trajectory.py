@@ -212,7 +212,7 @@ def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon
                 status['stage']='sampled_stopped_path'
                 if attempts is not None: attempts.append((brake_time,'sampled_stopped_path'))
                 continue
-            if frontier and validate_stop is not None:
+            if validate_stop is not None:
                 try:
                     validate_stop(stopped)
                 except ValueError as error:

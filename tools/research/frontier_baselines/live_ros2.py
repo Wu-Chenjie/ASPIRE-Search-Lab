@@ -213,10 +213,7 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                 self.release_collision_stop(self.execution.get('native_collision_stop_receipt'),trigger='native_map')
 
     def corridor(self, *, at_rest=False):
-        # Additional planning headroom for a moving voxel boundary. Keep the
-        # executor's original certification and emergency stopping tube intact.
-        extra = .05 if at_rest and self.config.get('static_pair') else 0.
-        return ExecutionCorridor(self.replica.map,self.native_safety, margin=TRACKING_MARGIN+extra,
+        return ExecutionCorridor(self.replica.map,self.native_safety,
             relaxed_sitl=at_rest and relaxed_sitl_execution(),
             frontier_sitl=at_rest and frontier_sitl_execution())
 
@@ -430,6 +427,15 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
             checks=dict(diagnostics=trace) if trace is not None else {}
             if frontier:
                 checks.update(validate_stop=lambda c:stopping_reserve(c,0.,runtime),reserve_horizon=REACTION_HORIZON)
+            elif self.safety_enabled and not moving and self.config.get('static_pair'):
+                # Keep the full strict tube for departure, including from a
+                # close launch wall. Reserve extra headroom at each new stop.
+                terminal=ExecutionCorridor(self.replica.map,self.native_safety,margin=TRACKING_MARGIN+.05)
+                def check_terminal(candidate):
+                    point=candidate.sample(candidate.duration)[0]
+                    if not terminal.box_safe(point,point):
+                        raise ValueError('insufficient_terminal_map_headroom')
+                checks.update(validate_stop=check_terminal)
             curve,native_duration=safe_native_execution(curve,runtime,**checks)
             path=curve.path(.08)
             # Continuous stepped, frontier, and moving C2 modes certify corridors already.
