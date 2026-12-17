@@ -103,3 +103,18 @@ def test_rotation_association_reuses_frame_calibration(monkeypatch):
         calibration.pop('map_to_pixel')
         calibration.pop('pixel_to_map')
     np.testing.assert_allclose(rotated_box(boxes[0],first,second),boxes[0])
+
+
+def test_mask_continuity_when_pose_is_intermittent():
+    mask=np.zeros((240,320),bool)
+    mask[80:150,100:140]=True
+    def frame(t,stamp,v,m):
+        return t.observe_rgb([PersonMask((100,80,40,70),.9,m)],round(stamp*1e9),
+                             320,240,stamp+.01,view=v)[0]['id']
+    tracker=PresenceTracker()
+    assert [frame(tracker,10+i*.04,v,mask) for i,v in enumerate(
+        [view(),None,view(),None,view()])]==[1]*5
+    assert frame(tracker,10.2,None,np.roll(mask,25,axis=1))!=1
+    tracker=PresenceTracker()
+    assert frame(tracker,10,None,mask)==1
+    assert frame(tracker,10.2,view(),mask)!=1

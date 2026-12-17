@@ -213,7 +213,10 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                 self.release_collision_stop(self.execution.get('native_collision_stop_receipt'),trigger='native_map')
 
     def corridor(self, *, at_rest=False):
-        return ExecutionCorridor(self.replica.map,self.native_safety,
+        # Additional planning headroom for a moving voxel boundary. Keep the
+        # executor's original certification and emergency stopping tube intact.
+        extra = .05 if at_rest and self.config.get('static_pair') else 0.
+        return ExecutionCorridor(self.replica.map,self.native_safety, margin=TRACKING_MARGIN+extra,
             relaxed_sitl=at_rest and relaxed_sitl_execution(),
             frontier_sitl=at_rest and frontier_sitl_execution())
 

@@ -66,6 +66,7 @@ def apply(core):
   if(current)manager.task_static_events_.observed(*task_stopped_review_,now);
   ROS_INFO("STATIC_REVIEW released proposal=%d observed=%d dwell=%.6f sim=%.6f",
            task_stopped_proposal_,int(current),dwell,now);
+  manager.task_static_events_.setExecutingSources({});
   task_stopped_review_.reset();
  }
  if(task_static_c2_.enabled){

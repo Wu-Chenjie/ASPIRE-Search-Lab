@@ -261,7 +261,13 @@ class PresenceTracker:
             previous=t.association_view
             translated=(lost and view is not None and previous is not None and
                         np.linalg.norm(view['origin']-previous['origin'])>self.visual.lost_max_translation_m)
-            if view is None and previous is None:
+            # A delayed pose can otherwise create alternating image-only and
+            # calibrated IDs for one continuous mask. Require strong overlap
+            # across this short gap and retain the one-to-one ambiguity gate.
+            mixed_view = (view is None) != (previous is None)
+            if mixed_view and (lost or gap_ns > 100_000_000):
+                continue
+            if view is None or previous is None:
                 projection=None
                 predicted=t.box
             else:
@@ -278,6 +284,10 @@ class PresenceTracker:
                 current_mask=masks[raw_index]
                 has_overlap=(prior_mask is not None and current_mask is not None
                              and prior_mask[0].shape==current_mask[0].shape)
+                if mixed_view and (not has_overlap or
+                        box_iou(predicted,d.box) < self.visual.duplicate_iou or
+                        (mask_iou(prior_mask[0],current_mask[0]) or 0.) < self.visual.duplicate_mask_iou):
+                    continue
                 if has_overlap:
                     if projected is None:
                         image=projected_mask(prior_mask[0],projection)

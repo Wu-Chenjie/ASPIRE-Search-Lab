@@ -69,6 +69,21 @@ def prepare(base,out,person=None,static=False,negative=False,person_pose=None,st
     (out/'evaluation-truth.json').write_text(json.dumps(report,indent=2))
 
 
+def prepare_actor_meshes(folder):
+    """Bake the validation actor once, outside the simulation process."""
+    import subprocess
+    import trimesh
+    source = folder/'person.glb'
+    mesh = trimesh.load_scene(source, process=False).to_mesh()
+    mesh.convex_hull.export(folder/'body.stl')
+    subprocess.run(['gltfpack', '-si', '0.03', '-se', '0.001', '-noq',
+                    '-i', str(source), '-o', str(folder/'low.glb')], check=True)
+    model = ET.parse(folder/'model.sdf')
+    for tag, name in [('visual', 'low.glb'), ('collision', 'body.stl')]:
+        model.find(f'.//{tag}/geometry/mesh/uri').text = f'model://{folder.name}/{name}'
+    model.write(folder/'model.sdf')
+
+
 def prepare_people(base, out, spec_path, negative=False):
     """Add a multi-person flight layout using the same local model packs as room.py."""
     from tools.scenarios.room import vector
@@ -88,6 +103,8 @@ def prepare_people(base, out, spec_path, negative=False):
         pose = vector(actor['pose'], 6)
         if not (out/'models'/model).exists():
             shutil.copytree(spec_path.parent/'models'/model, out/'models'/model)
+            if model in spec.get('optimize_meshes', []):
+                prepare_actor_meshes(out/'models'/model)
         inc = ET.SubElement(world, 'include')
         set_text(inc, 'uri', 'model://'+model)
         set_text(inc, 'name', name)

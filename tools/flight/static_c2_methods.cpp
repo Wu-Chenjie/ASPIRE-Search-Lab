@@ -1,9 +1,12 @@
 void FastExplorationFSM::taskStaticExecutionFeedback(int active,bool done,int candidate,bool rejected,
                                                    double now,double observation_s){
-  if(expl_manager_->task_static_events_.review_budget.policy!="legacy"){
+  if(!task_static_c2_.enabled&&expl_manager_->task_static_events_.review_budget.policy!="legacy"){
     if(task_static_work_&&task_static_gate_.published&&active==task_static_gate_.proposal&&
        executed_data_&&executed_id_==active&&!(candidate==active&&rejected)){
       task_stopped_review_=*task_static_work_;
+      // Solver ownership ends on acceptance. Pin the executing component
+      // until the stopped observation ends, even across a camera gap.
+      expl_manager_->task_static_events_.setExecutingSources(task_stopped_review_->members);
       task_stopped_proposal_=active;
       task_observe_since_=-1.;
       ROS_INFO("STATIC_REVIEW activated token=%llu proposal=%d gain=%.6f sim=%.6f",

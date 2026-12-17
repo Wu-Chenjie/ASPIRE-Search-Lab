@@ -349,9 +349,11 @@ void checkStoppedReview(){
  f.executed_id_=12;f.taskStaticExecutionFeedback(12,false,12,false,2.5,1.);
  assert(f.task_stopped_review_&&f.task_observe_since_<0);
  inbox.finish(f.task_static_work_->token); f.task_static_work_.reset();
- f.taskStaticExecutionFeedback(12,true,12,false,3.,1.);
- f.taskStaticExecutionFeedback(12,true,12,false,3.5,1.);
- assert(f.task_observe_since_==3.);
+ inbox.sync(registry,4.5);
+ assert(inbox.refreshExecuting(*f.task_stopped_review_));
+ f.taskStaticExecutionFeedback(12,true,12,false,5.,1.);
+ f.taskStaticExecutionFeedback(12,true,12,false,5.5,1.);
+ assert(f.task_observe_since_==5.);
 }
 int main(){checkStoppedReview();checkSameEntityReservation();checkExecutingTaskPastCaptureTTL();
  checkConfirmationAfterIntegratedArrival(false);checkConfirmationAfterIntegratedArrival(true);
