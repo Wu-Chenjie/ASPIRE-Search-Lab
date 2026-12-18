@@ -537,3 +537,24 @@ def test_shifted_planning_stop_keeps_native_jet_and_clears_overhead_voxel():
         break
     else:
         pytest.fail('No certified C2 terminal candidate')
+
+
+def test_hidden_room_stop_reserves_a_full_axial_cell():
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
+    runtime,native=maps()
+    runtime.origin=np.array([-3.,-4.,0.])
+    runtime.state[16,14,6]=1
+    runtime.rebuild()
+    corridor=ExecutionCorridor(runtime,native)
+    # V01-H s17, one cell closer after the next activation.
+    c=np.zeros((6,3))
+    c[0]=[1.675,2.1,1.905]
+    c[3:,1]=np.array([10.,-15.,6.])*(1.633-2.1)
+    curve=ContinuousTrajectory([4.],[c],0.,0.)
+    assert corridor.safe_curve(curve)
+    with pytest.raises(ValueError,match='terminal_map_headroom'):
+        check_stop_headroom(curve,0.,corridor,PLAN_MARGIN)
+    runtime.state[16,15,6]=1
+    runtime.rebuild()
+    end=curve.sample(4.)[0]
+    assert not corridor.box_safe(end,end)

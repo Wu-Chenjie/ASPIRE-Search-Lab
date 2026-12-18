@@ -125,3 +125,23 @@ def test_control_timing_wires_opt_in_gzip_without_changing_record_fields(tmp_pat
     assert len(rows)==1 and rows[0]['sim_ns']==100 and rows[0]['token']=='native-test'
     assert rows[0]['reference']==[1,2,3]
     assert not (tmp_path/'drone-0-executor-observation.jsonl').exists()
+
+
+def test_bridge_timing_flush_does_not_hold_offboard_tick(tmp_path,monkeypatch):
+    entered,release=threading.Event(),threading.Event()
+    rows=[]
+    def write(line):
+        entered.set()
+        release.wait(3)
+        rows.append(json.loads(line))
+    monkeypatch.setattr(Path,'open',lambda *a,**k:N(write=write,close=lambda:None))
+    trace=ControlTiming(tmp_path,0,'bridge')
+    sent=[]
+    try:
+        assert entered.wait(1)
+        trace.publish(N(publish=sent.append),'heartbeat','heartbeat_publish',11)
+        assert sent==['heartbeat'] and not rows
+    finally:
+        release.set()
+        trace.close()
+    assert [r['event'] for r in rows]==['trace_start','heartbeat_publish','trace_end']

@@ -377,8 +377,8 @@ def stopping_reserve(curve, progress, corridor, horizon=REACTION_HORIZON):
 
 # Additional clearance to measured occupied voxels. The strict
 # native tube, flight limits and actual braking certificate are unchanged.
-PLAN_MARGIN = .46
-WARNING_MARGIN = .35
+PLAN_MARGIN = TRACKING_MARGIN + .30
+WARNING_MARGIN = TRACKING_MARGIN + .21
 
 
 def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):

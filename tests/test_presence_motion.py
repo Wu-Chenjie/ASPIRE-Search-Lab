@@ -138,3 +138,22 @@ def test_registered_arm_fragment_and_adjacent_people():
     assert sources(arm,None)==[0,1]
     depth[:, :84]=4.
     assert sources(arm,depth)==[0,1]
+
+
+def test_lost_competitors_do_not_fragment_two_unique_consecutive_masks():
+    tracker=PresenceTracker()
+    people=[]
+    for x in (80,120):
+        mask=np.zeros((240,320),bool)
+        mask[80:170,x:x+40]=True
+        people.append(PersonMask((x,80,40,90),.9,mask))
+    def frame(ms,v):
+        rows=tracker.observe_rgb(people,ms*1000000,320,240,ms*.001+.01,view=v)
+        return [r['id'] for r in rows]
+    assert frame(1000,view())==[1,2]
+    assert frame(1150,None)==[3,4]
+    # Both prior sources compete again when calibrated geometry returns.
+    assert frame(1180,view())==[3,4]
+    for ms in range(1210,2080,30):
+        assert frame(ms,view())==[3,4]
+    assert [t.id for t in tracker.tracks if t.visual_state=='visually_confirmed']==[3,4]

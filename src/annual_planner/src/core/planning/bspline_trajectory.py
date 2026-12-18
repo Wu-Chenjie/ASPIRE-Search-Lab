@@ -101,9 +101,9 @@ def _planning_stops(p,v,a,limits,terminal):
     # preserves both C2 jets and the entire native prefix.
     T = BRAKE_DURATIONS[-1]
     base = stopping_polynomial(p,v,a,T)
-    for step in (-1,1,-2,2):
+    for step in (-1,1,-2,2,-3,3):
         for axis in (0,1):
-            for z in (0.,-.5,.5):
+            for z in (0.,-1/3,1/3):
                 offset = np.array([0.,0.,z])
                 offset[axis] = step
                 offset *= terminal.runtime.resolution

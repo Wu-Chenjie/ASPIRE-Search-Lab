@@ -267,6 +267,7 @@ class PresenceTracker:
         if not fresh_rgb(capture,processing_s,self.visual.max_capture_age_s):
             self.events.append(dict(event='rgb_capture_ignored',capture_time_s=capture,processing_time_s=processing_s,reason='stale_or_future_rgb_capture'));return []
         self.retire(capture)
+        previous_ns=self.last_rgb_ns
         self.last_rgb_ns=stamp_ns;self.raw_candidates=len(detections);kept=[];self.last_suppressed=0
         for i,d in sorted(enumerate(detections),key=lambda z:(-float(z[1].confidence),tuple(z[1].box))):
             box=tuple(map(float,d.box));x,y,w,h=box
@@ -335,6 +336,16 @@ class PresenceTracker:
                 by_track[t.id]=by_track.get(t.id,0)+1
         for raw_index,d in kept:
             matches=by_detection.get(raw_index,[])
+            # A lost source can compete with its own replacement for
+            # seconds and force a fresh ID on every frame. Continue only
+            # an unambiguous mask from the immediately preceding capture.
+            if len(matches)>1 and stamp_ns-previous_ns<=100_000_000:
+                recent=[t for t in matches if t.last_capture_ns==previous_ns]
+                if len(recent)==1 and by_track[recent[0].id]==1:
+                    prior=recent[0]
+                    if (box_iou(prior.box,d.box)>=self.visual.duplicate_iou and
+                            (mask_iou(prior.association_mask,getattr(d,'mask',None)) or 0.)>=self.visual.duplicate_mask_iou):
+                        matches=recent
             unique=len(matches)==1 and by_track[matches[0].id]==1
             if unique:t=matches[0]
             else:
