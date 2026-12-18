@@ -37,7 +37,7 @@ from core.planning.handoff import validate_handoff, curve_fingerprint, validate_
 from core.planning.execution_safety import (
     NativeSafetyMap, ExecutionCorridor, stopping_reserve, MAX_MAP_AGE, REACTION_HORIZON,
     TRACKING_MARGIN, relaxed_sitl_execution, frontier_sitl_execution, static_reference_jump_limit,
-    stopped_planning_reference,
+    stopped_planning_reference, check_stop_headroom, PLAN_MARGIN,
 )
 from core.planning.motion_limits import motion_environment, motion_limits
 from core.exploration.voxel_config import voxel_environment
@@ -428,15 +428,10 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
             if frontier:
                 checks.update(validate_stop=lambda c:stopping_reserve(c,0.,runtime),reserve_horizon=REACTION_HORIZON)
             elif self.safety_enabled and not moving and self.config.get('static_pair'):
-                # Keep the full strict tube for departure, including from a
-                # close launch wall. Reserve half a voxel at each new stop.
-                terminal=ExecutionCorridor(self.replica.map,self.native_safety,
-                                           margin=TRACKING_MARGIN+0.5*self.replica.map.resolution)
-                def check_terminal(candidate):
-                    point=candidate.sample(candidate.duration)[0]
-                    if not terminal.box_safe(point,point):
-                        raise ValueError('insufficient_terminal_map_headroom')
-                checks.update(validate_stop=check_terminal)
+                checks['terminal']=ExecutionCorridor(self.replica.map,self.native_safety,
+                    margin=TRACKING_MARGIN+0.5*self.replica.map.resolution)
+                checks.update(validate_stop=lambda c:check_stop_headroom(
+                    c,0.,runtime,PLAN_MARGIN,departing=True))
             curve,native_duration=safe_native_execution(curve,runtime,**checks)
             path=curve.path(.08)
             # Continuous stepped, frontier, and moving C2 modes certify corridors already.

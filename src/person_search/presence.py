@@ -37,6 +37,31 @@ def duplicate_detection(a,b,box_threshold,mask_threshold):
     return overlap is not None and overlap >= mask_threshold
 
 
+def attached_fragment(part, body, depth):
+    """Suppress small side segments only at a measured, continuous seam."""
+    if depth is None or part.confidence >= .6 or body.confidence < .7:
+        return False
+    x,y,w,h=part.box
+    bx,by,bw,bh=body.box
+    if h>.35*bh or w>.55*bw or not (by<=y+h/2<=by+.5*bh):
+        return False
+    if not (x<=bx<=x+w or x<=bx+bw<=x+w):
+        return False
+    a,b=getattr(part,'mask',None),getattr(body,'mask',None)
+    if a is None or b is None or a.shape!=depth.shape or b.shape!=depth.shape:
+        return False
+    if np.count_nonzero(a)>.2*np.count_nonzero(b):
+        return False
+    from scipy.ndimage import binary_dilation
+    valid=(depth>0)&np.isfinite(depth)
+    # Compare opposite sides, never count the same overlapping pixel twice.
+    left=a & ~b & valid
+    right=b & ~a & valid
+    edge=depth[left & binary_dilation(right,iterations=3)]
+    other=depth[right & binary_dilation(left,iterations=3)]
+    return min(edge.size,other.size)>=3 and abs(np.median(edge)-np.median(other))<=.15
+
+
 def rotation_projection(previous, current):
     if previous is None or current is None or previous.get('calibration_id') != current.get('calibration_id'):
         return None
@@ -183,6 +208,7 @@ class PresenceTrack:
     visual_reason:str='insufficient_rgb_sequence'
     rgb_hits:list=field(default_factory=list)
     nav_hits:list=field(default_factory=list)
+    nav_supported:bool=False
     captures:int=0
     confirmed_capture_s:object=None
     confirmed_processing_s:object=None
@@ -235,7 +261,7 @@ class PresenceTracker:
         # Late geometry must never resolve a retired/reused list index.
         for ns in list(self.frames):
             self.frames[ns]=[a for a in self.frames[ns] if a['track_id'] not in retired]
-    def observe_rgb(self,detections,stamp_ns,width,height,processing_s,view=None,paired=None):
+    def observe_rgb(self,detections,stamp_ns,width,height,processing_s,view=None,paired=None,registered_depth=None):
         if stamp_ns<=self.last_rgb_ns:return self.frame_rows(stamp_ns,processing_s)
         capture=stamp_ns*1e-9
         if not fresh_rgb(capture,processing_s,self.visual.max_capture_age_s):
@@ -245,7 +271,10 @@ class PresenceTracker:
         for i,d in sorted(enumerate(detections),key=lambda z:(-float(z[1].confidence),tuple(z[1].box))):
             box=tuple(map(float,d.box));x,y,w,h=box
             if not np.isfinite([*box,d.confidence]).all() or w<=0 or h<=0 or x+w<=0 or y+h<=0 or x>=width or y>=height:continue
-            if any(duplicate_detection(d,k[1],self.visual.duplicate_iou,self.visual.duplicate_mask_iou) for k in kept):self.last_suppressed+=1;continue
+            if any(duplicate_detection(d,other,self.visual.duplicate_iou,self.visual.duplicate_mask_iou)
+                   or attached_fragment(d,other,registered_depth) for _,other in kept):
+                self.last_suppressed+=1
+                continue
             kept.append((i,d))
         self.suppressed_duplicates+=self.last_suppressed;self.frame_candidates=len(kept);used=set();associations=[]
         # Build all edges before selecting any detection. A greedy high-confidence
@@ -330,8 +359,12 @@ class PresenceTracker:
             t.lifecycle_state='active'
             used.add(t.id);t.last_rgb_processing_s=processing_s;t.captures+=1;t.last_capture_s=capture;t.last_capture_ns=stamp_ns;t.box=tuple(d.box);t.confidence=float(d.confidence)
             t.nav_hits=capture_support(t.nav_hits,capture,t.confidence,self.navigation)
+            # Count actual processed RGB captures, including misses, over
+            # the same support interval. Do not assume the detector kept 60 Hz.
+            frames=1+sum(ns*1e-9>=t.nav_hits[0] for ns in self.frames) if t.nav_hits else 0
+            t.nav_supported=bool(frames and 5*len(t.nav_hits)>=frames)
             associations.append(dict(track_id=t.id,box=t.box,confidence=t.confidence,raw_index=raw_index,
-                nav_support_captures=len(t.nav_hits),nav_support_first_s=t.nav_hits[0] if t.nav_hits else capture))
+                nav_support_captures=len(t.nav_hits) if t.nav_supported else 0,nav_support_first_s=t.nav_hits[0] if t.nav_hits else capture))
             t.rgb_hits=capture_support(t.rgb_hits,capture,t.confidence,self.visual)
             if t.rgb_hits:
                 span=t.rgb_hits[-1]-t.rgb_hits[0]
@@ -415,7 +448,7 @@ class PresenceTracker:
                 if not bearing_capture<=now<=bearing_capture+self.visual.active_age_s:
                     t.bearing_state='expired';t.bearing_reason='rgb_bearing_capture_expired'
     def report_track(self,t,now):
-        return dict(semantic_state='confirmed' if t.visual_state=='visually_confirmed' else 'candidate',identity_state='local',lifecycle_state=('lost' if t.lifecycle_state=='active' and now-t.last_capture_s>self.visual.active_age_s else t.lifecycle_state),current_surface=t.position,last_reliable_history=t.last_reliable_location,nav_support_captures=len(t.nav_hits),nav_support_first_s=t.nav_hits[0] if t.nav_hits else None,navigation_support_policy='navigation_rgb_v1',id=t.id,visual_track_id=t.id,state=t.visual_state,visual_state=t.visual_state,visual_reason=t.visual_reason,algorithm_judgement=True,identity_scope='short_time_unique_optional_rotation_iou_not_verified_person_identity',box=list(t.box),confidence=t.confidence,capture_time_s=t.last_capture_s,processing_time_s=t.last_rgb_processing_s,published_processing_time_s=now,visual_active=0<=now-t.last_capture_s<=self.visual.active_age_s,capture_count=t.captures,rgb_support_captures=len(t.rgb_hits),visual_confirmed_capture_s=t.confirmed_capture_s,visual_confirmed_processing_s=t.confirmed_processing_s,localization_state=t.localization_state,localization_reasons=list(t.localization_reasons),localization_capture_time_s=t.localization_capture_s,localization_processing_time_s=t.localization_processing_s,position=t.position,xyz=t.position['xyz'] if t.position else None,position_time=t.position['capture_time_s'] if t.position else None,position_frame='map' if t.position else None,position_representation='median_visible_mask_surface_not_body_centre',localization_quality=t.localization_quality,last_reliable_location_history=t.last_reliable_location,bearing_state=t.bearing_state,bearing_reason=t.bearing_reason,bearing_capture_time_s=t.bearing_capture_ns*1e-9 if t.bearing_capture_ns>=0 else None,bearing=t.bearing_geometry if t.bearing_state=='fresh' else None,last_observation_event_time=t.last_observation_event_time,last_observation_processing_time=t.last_observation_processing_time)
+        return dict(semantic_state='confirmed' if t.visual_state=='visually_confirmed' else 'candidate',identity_state='local',lifecycle_state=('lost' if t.lifecycle_state=='active' and now-t.last_capture_s>self.visual.active_age_s else t.lifecycle_state),current_surface=t.position,last_reliable_history=t.last_reliable_location,nav_support_captures=len(t.nav_hits) if t.nav_supported else 0,nav_support_first_s=t.nav_hits[0] if t.nav_hits else None,navigation_support_policy='navigation_rgb_v1',id=t.id,visual_track_id=t.id,state=t.visual_state,visual_state=t.visual_state,visual_reason=t.visual_reason,algorithm_judgement=True,identity_scope='short_time_unique_optional_rotation_iou_not_verified_person_identity',box=list(t.box),confidence=t.confidence,capture_time_s=t.last_capture_s,processing_time_s=t.last_rgb_processing_s,published_processing_time_s=now,visual_active=0<=now-t.last_capture_s<=self.visual.active_age_s,capture_count=t.captures,rgb_support_captures=len(t.rgb_hits),visual_confirmed_capture_s=t.confirmed_capture_s,visual_confirmed_processing_s=t.confirmed_processing_s,localization_state=t.localization_state,localization_reasons=list(t.localization_reasons),localization_capture_time_s=t.localization_capture_s,localization_processing_time_s=t.localization_processing_s,position=t.position,xyz=t.position['xyz'] if t.position else None,position_time=t.position['capture_time_s'] if t.position else None,position_frame='map' if t.position else None,position_representation='median_visible_mask_surface_not_body_centre',localization_quality=t.localization_quality,last_reliable_location_history=t.last_reliable_location,bearing_state=t.bearing_state,bearing_reason=t.bearing_reason,bearing_capture_time_s=t.bearing_capture_ns*1e-9 if t.bearing_capture_ns>=0 else None,bearing=t.bearing_geometry if t.bearing_state=='fresh' else None,last_observation_event_time=t.last_observation_event_time,last_observation_processing_time=t.last_observation_processing_time)
     def report(self,now):
         self.expire(now);tracks=[self.report_track(t,now) for t in self.tracks]+list(self.confirmed_history.values())
         return dict(schema_version=2,mode='decoupled_presence',confirmation_policy='decoupled',frame='map',processing_time_s=now,visual_thresholds=asdict(self.visual),navigation_thresholds=asdict(self.navigation),localization_thresholds=asdict(self.localization),counts=dict(raw_rgb_candidates_latest=self.raw_candidates,post_nms_candidates_latest=self.frame_candidates,local_visual_track_records=len(tracks),active_cache_records=len(self.tracks),archived_confirmed_records=len(self.confirmed_history),sources_created_total=self.next_id-1,visually_confirmed_track_records=sum(t.visual_state=='visually_confirmed' for t in self.tracks)+len(self.confirmed_history),reliable_localizations_current=sum(t.localization_state=='reliable' for t in self.tracks),same_frame_duplicates_suppressed_total=self.suppressed_duplicates,independent_true_people=None),count_scope='Visual track records are not independently deduplicated real people',tracks=tracks)
@@ -425,7 +458,7 @@ class PresenceTracker:
     def active_bearings(self,now):
         self.expire(now);reports=[]
         for t in self.tracks:
-            if t.visual_state=='visually_confirmed' or t.bearing_state!='fresh' or t.localization_state=='reliable' or not t.nav_hits or not t.last_capture_s<=now<=t.last_capture_s+self.visual.active_age_s:continue
+            if t.visual_state=='visually_confirmed' or t.bearing_state!='fresh' or t.localization_state=='reliable' or not t.nav_supported or not t.nav_hits or not t.last_capture_s<=now<=t.last_capture_s+self.visual.active_age_s:continue
             persistent=len(t.nav_hits)>=self.navigation.min_frames and t.nav_hits[-1]-t.nav_hits[0]>=self.navigation.min_span_s-1e-9
             reports.append(dict(cue_id=t.id,source_uav=0,frame='map',capture_time_s=t.bearing_capture_ns*1e-9,processing_time_s=now,first_capture_s=t.first_capture_s,confidence=t.confidence,support_captures=len(t.nav_hits),support_first_s=t.nav_hits[0],support_policy='navigation_rgb_v1',persistent=persistent,observation_coverage=len(t.coverage_tokens),localization_state=t.localization_state,localization_reason=';'.join(t.localization_reasons),localized_surface_xyz=None,semantic_state=t.visual_state,visual_state=t.visual_state,count_scope='visual_angular_track_not_independent_person',**t.bearing_geometry))
         return reports

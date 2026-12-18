@@ -321,7 +321,7 @@ class PX4Bridge(Node):
         self.command_pub.publish(message)
 
     def tick(self):
-        self.control_timing.event('tick')
+        self.control_timing.event('tick',thread_cpu_ns=time.thread_time_ns())
         wall = time.monotonic(); now = self.get_clock().now().nanoseconds*1e-9
         jump=self.heartbeat_diagnostics.clock(now,wall)
         if jump and self.origin is not None:

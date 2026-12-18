@@ -216,19 +216,21 @@ def process_presence(node,queues,history,*,selected=None):
                             identity_only_not_current_navigation=True)
                 else:node.timing(ns,'rgb_association_image_only',context_error)
                 paired=None
-                if node.review_depth_continuity and view is not None and geo_ns==ns:
+                check_parts=node.registry_mode and len(detections)>1
+                if (node.review_depth_continuity or check_parts) and view is not None and geo_ns==ns:
                     from .presence import association_view
                     try:
                         prepared=prepare_geometry(node,geo_pair,history,Time)
                         depth,intrinsics,transform,registration=prepared
                         paired_view=association_view(intrinsics,transform,rgb.width,rgb.height)
                         paired_view['calibration_id']=registration['calibration_id']
-                        paired=(depth,paired_view)
+                        if node.review_depth_continuity:paired=(depth,paired_view)
                     except ValueError as error:
                         if prepared is None:preparation_error=error
                     except TransformException:
                         pass  # TF delivery may complete before the localization step.
-                tracker.observe_rgb(detections,ns,rgb.width,rgb.height,node.get_clock().now().nanoseconds*1e-9,view=view,paired=paired)
+                tracker.observe_rgb(detections,ns,rgb.width,rgb.height,node.get_clock().now().nanoseconds*1e-9,view=view,paired=paired,
+                                    registered_depth=prepared[0] if check_parts and prepared is not None else None)
                 if any(event['event']=='visual_confirmed' for event in tracker.events):
                     publish_presence_events(node)
                     if node.registry_mode:

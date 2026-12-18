@@ -76,3 +76,10 @@ def test_real_preexisting_native_thread_cannot_keep_reserved_core():
         for tid,mask in original_masks.items():
             try:os.sched_setaffinity(tid,mask)
             except ProcessLookupError:pass
+
+
+def test_control_path_isolated_from_search_graph_startup():
+    profile=CPUProfile('render3-perception2-px4reserved',allowed=range(16))
+    assert [profile.target(role) for role in ('px4','px4_bridge_node','agent')]==[[3],[4],[5]]
+    for role in ('gazebo','pointcloud_mapping_node','view_executor_node','racer_adapter','person_search','rviz'):
+        assert set(profile.target(role)).isdisjoint({3,4,5})

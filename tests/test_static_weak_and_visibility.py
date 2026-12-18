@@ -22,11 +22,11 @@ int main(){TargetRegistry r;StaticGuidanceEvents q;q.allow_weak=true;
  BearingBias p;p.enabled=p.event_driven_static=p.allow_weak=p.weak_event=true;
  p.weak_max_extra_cost=.1;p.weak_max_extra_path_m=.1;
  assert(p.receive({1.,0.,1.,1.,0.,0.,0.,1.,0.,0.,.1,1.,1.,0.,0.,1.,.6},1.));
- BearingCandidate b;b.cost=1.;b.yaw=3.141592653589793;b.path_length=1.;
- BearingCandidate c;c.id=0;c.cost=1.05;c.path_length=1.05;c.point={0,.6,0};
- assert(p.choose(b,{c},1.).changed);c.cost=1.6;assert(!p.choose(b,{c},1.).changed);
- c.cost=1.05;c.path_length=1.2;assert(!p.choose(b,{c},1.).changed);
- p.weak_event=false;c.cost=1.6;assert(p.choose(b,{c},1.).changed);
+ BearingCandidate b;b.cost=10.;b.yaw=3.141592653589793;b.path_length=1.;
+ BearingCandidate c;c.id=0;c.cost=10.05;c.path_length=1.05;c.point={0,.6,0};
+ assert(p.choose(b,{c},1.).changed);c.cost=10.6;assert(!p.choose(b,{c},1.).changed);
+ c.cost=10.05;c.path_length=1.2;assert(!p.choose(b,{c},1.).changed);
+ p.weak_event=false;c.cost=10.6;assert(p.choose(b,{c},1.).changed);
 }
 ''')
 

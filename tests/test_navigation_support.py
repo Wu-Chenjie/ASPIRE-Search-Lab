@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shutil
 import subprocess
-from person_search.presence import PresenceTracker, NavigationConfig
+from person_search.presence import PresenceTracker, NavigationConfig, PresenceConfig
 from person_search.registry_evidence import RegistryEvidence
 from person_search.bearing import bearing_packet
 from test_bearing_evidence import detection,K,T
@@ -125,3 +125,17 @@ int main() {
     subprocess.run([compiler,'-std=c++17','-O2','-I',str(root/'tools/flight'),
                     str(source),'-o',str(binary)],check=True,capture_output=True)
     subprocess.run([str(binary)],check=True,capture_output=True)
+
+
+def test_sparse_hits_at_camera_rate_do_not_trigger_navigation():
+    for frames in (28,29):
+        tracker=PresenceTracker(); wire=RegistryEvidence(session='sparse')
+        for i in range(frames+1):
+            packet=feed(tracker,wire,.8 if i in (0,12,frames) else .35,10+i/60)
+        assert packet['observations'][0]['support_captures']==0
+        assert not tracker.active_bearings(10.5)
+    tracker=PresenceTracker(visual=PresenceConfig(min_frames=5,min_span_s=.8)); wire=RegistryEvidence(session='dense')
+    for i in range(49):
+        packet=feed(tracker,wire,.8,10+i/60)
+        if i==24:assert packet['observations'][0]['support_captures']==25
+    assert tracker.at(1).confirmed_capture_s==pytest.approx(10.8)

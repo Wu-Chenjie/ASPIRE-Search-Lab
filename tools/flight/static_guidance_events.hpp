@@ -59,7 +59,7 @@ public:
   std::set<TargetKey> members;
   std::string budget_version;
   std::uint64_t source_episode=0,visibility_revision=0;
-  bool extended_identity=false,priority=false;
+  bool extended_identity=false;
   double gain=1.;
   double paired_capture=-1.; // Used on the manager's stopped-solve copy.
  };
@@ -172,7 +172,7 @@ public:
     }
     seen={o.sequence,new_episode?tier:std::max(seen.tier,tier),o.frame,o.frame_version,
           supported?o.capture:(frame_changed?-std::numeric_limits<double>::infinity():seen.qualified_capture),
-          rising||frame_changed?o.sequence:seen.episode,seen.priority_episode};
+          rising||frame_changed?o.sequence:seen.episode};
    }
    // A reversible split can expose an unconfirmed source previously suppressed
    // by a confirmed neighbour. Topology itself is a material scheduling event.
@@ -288,11 +288,6 @@ public:
   w.visibility_revision=s.visibility_revision;
   if(!isRetry(s)){
    review_budget.reserve(s.members,w.evidence.key,w.budget_version,now);
-   if(fresh_registry&&seen.priority_episode!=seen.episode&&bearingNavigationSupported(
-      w.evidence.confidence,w.evidence.support,w.evidence.support_first,w.evidence.capture)){
-    w.priority=true;
-    seen.priority_episode=seen.episode;
-   }
   }
   s.retry_reservation.reset();
   staticCausalTrace().record(11,now,0,w.evidence.key.counter,w.evidence.sequence,w.evidence.capture,w.token,w.generation);
@@ -419,7 +414,7 @@ private:
   return s.retry_reservation&&s.retry_reservation->first==s.pending->key&&
          s.retry_reservation->second==budgetVersion(*s.pending,s.visibility_revision);
  }
- struct Seen {std::uint64_t sequence=0;int tier=0;std::string frame,frame_version;double qualified_capture=-std::numeric_limits<double>::infinity();std::uint64_t episode=0,priority_episode=0;};
+ struct Seen {std::uint64_t sequence=0;int tier=0;std::string frame,frame_version;double qualified_capture=-std::numeric_limits<double>::infinity();std::uint64_t episode=0;};
  mutable std::mutex mutex_;
  std::size_t limit_,concurrent_;double last_sync_=0;
  std::uint64_t serial_=0,token_=0,enqueued_=0,coalesced_=0,invalidated_=0;

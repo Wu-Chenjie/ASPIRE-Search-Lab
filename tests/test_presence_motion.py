@@ -118,3 +118,23 @@ def test_mask_continuity_when_pose_is_intermittent():
     tracker=PresenceTracker()
     assert frame(tracker,10,None,mask)==1
     assert frame(tracker,10.2,view(),mask)!=1
+
+
+def test_registered_arm_fragment_and_adjacent_people():
+    def masked(x,y,w,h,confidence):
+        m=np.zeros((240,320),bool)
+        m[y:y+h,x:x+w]=True
+        return PersonMask((x,y,w,h),confidence,m)
+    body=masked(84,123,38,105,.85)
+    arm=masked(76,124,9,26,.51)
+    neighbour=masked(46,124,38,104,.51)
+    depth=np.full((240,320),3.)
+    def sources(other,data):
+        tracker=PresenceTracker()
+        tracker.observe_rgb([body,other],1_000_000_000,320,240,1.,registered_depth=data)
+        return [r['raw_index'] for r in tracker.frames[1_000_000_000]]
+    assert sources(arm,depth)==[0]
+    assert sources(neighbour,depth)==[0,1]
+    assert sources(arm,None)==[0,1]
+    depth[:, :84]=4.
+    assert sources(arm,depth)==[0,1]

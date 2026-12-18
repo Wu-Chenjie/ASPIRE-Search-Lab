@@ -95,6 +95,7 @@ def apply(core):
       !expl_manager_->task_bearing_policy_.enabled||!task_static_gate_.configured()))
     throw std::runtime_error("Static event replan requires authorized stop-and-plan, registry audit, bearing policy and explicit interval");
   expl_manager_->task_static_event_consumer_=task_static_replan_;
+  expl_manager_->task_bearing_policy_.observation_s=task_static_budget_.observation_s;
   expl_manager_->task_bearing_policy_.event_driven_static=task_static_replan_;''')
     s=replace_once(s,'  fd_->trigger_ = true;', '  fd_->trigger_ = true;\n  if(task_static_replan_)task_static_budget_.start(expl_manager_->task_static_events_.review_budget.policy=="legacy"?racer_ros::Time::now().toSec():0.);')
     s=replace_once(s,'  switch (state_) {','  if(taskStaticEventTick())return;\n  switch (state_) {')

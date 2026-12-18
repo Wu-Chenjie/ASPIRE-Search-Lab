@@ -171,11 +171,3 @@ bool FastExplorationFSM::taskStaticEventTick(){''')
  }
  else if(retry)expl_manager_->task_static_events_.retry(token);''')
     p.write_text(s)
-    p = core/'src/exploration_manager/fast_exploration_manager.cpp'
-    s = replace_once(p.read_text(), '  auto decision=task_bearing_policy_.choose(base,candidates,now);', '''  // A work item carries its single priority admission through preview and solve.
-  // A fresh paired frame is independently required before the stopped solve.
-  const bool priority=task_static_evaluation_&&task_static_evaluation_->priority&&
-    racer_task::freshReviewCapture(std::max(task_static_evaluation_->evidence.capture,
-                                         task_static_evaluation_->paired_capture),now);
-  auto decision=task_bearing_policy_.choose(base,candidates,now,priority);''')
-    p.write_text(s)

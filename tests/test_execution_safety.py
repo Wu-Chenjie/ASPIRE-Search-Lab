@@ -441,3 +441,99 @@ def test_corridor_uses_l2_tracking_ball_for_diagonal_unknown_voxels(monkeypatch)
     sphere_corridor = ExecutionCorridor(sphere_map, sphere_native)
     assert not sphere_corridor.box_safe([2.55, 2.55, 2.47], [2.55, 2.55, 2.47])
     assert sphere_corridor.box_safe([2.55, 2.55, 2.49], [2.55, 2.55, 2.49])
+
+
+def test_measured_hm3d_tail_and_preventive_stop():
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN, WARNING_MARGIN
+    runtime,native=maps()
+    runtime.state[32,42,5]=1  # V03 17 A0, nearest voxel at activation
+    runtime.rebuild()
+    corridor=ExecutionCorridor(runtime,native)
+    c=np.zeros((6,3))
+    c[0]=[8.817341,11.031139,1.499417]
+    c[3:]=np.outer([10.,-15.,6.],np.array([8.561,12.639,1.617])-c[0])
+    curve=ContinuousTrajectory([7.86],[c],0.,0.)
+    assert corridor.safe_curve(curve)
+    with pytest.raises(ValueError,match='headroom'):
+        check_stop_headroom(curve,0.,corridor,PLAN_MARGIN)
+    runtime.state[31,43,6]=1  # 0002-fault, changed measured occupancy
+    runtime.rebuild()
+    ref=np.array([8.570207,12.582068,1.612476])
+    assert not corridor.box_safe(ref,ref)
+    assert corridor.safe_curve(certified_brake(curve,0.,corridor))
+    runtime.state[31,43,6]=0
+    runtime.state[32,42,5]=0
+    runtime.state[32,39,5]=1
+    runtime.rebuild()
+    assert corridor.safe_curve(curve)
+    with pytest.raises(ValueError,match='headroom'):
+        check_stop_headroom(curve,0.,corridor,WARNING_MARGIN)
+
+
+def test_depot_wall_departure_requires_nondecreasing_gap_and_full_stop():
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
+    runtime,native=maps()
+    runtime.state[:,3,:]=1
+    runtime.rebuild()
+    corridor=ExecutionCorridor(runtime,native)
+    c=np.zeros((6,3))
+    c[0]=[4.5,1.2+.853,2.2]
+    c[3:,1]=np.array([10.,-15.,6.])*.6
+    curve=ContinuousTrajectory([5.],[c],0.,0.)
+    assert corridor.safe_curve(curve)
+    assert check_stop_headroom(curve,0.,corridor,PLAN_MARGIN,departing=True)
+    # Small initial dip stays inside the hard tube but violates monotonicity.
+    c[2,1]=-.4
+    c[3:,1]+=[1.2,-1.2,.4]
+    dip=ContinuousTrajectory([5.],[c],0.,0.)
+    assert corridor.safe_curve(dip)
+    with pytest.raises(ValueError,match='headroom'):
+        check_stop_headroom(dip,0.,corridor,PLAN_MARGIN,departing=True)
+
+
+def test_unknown_ceiling_keeps_strict_tube_and_terminal_margin():
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
+    runtime,native=maps()
+    runtime.state[29,36,7]=-1
+    runtime.rebuild()
+    corridor=ExecutionCorridor(runtime,native)
+    c=np.zeros((6,3))
+    c[0]=[8.8,11.05,1.5]
+    c[3:]=np.outer([10.,-15.,6.],[0.,1.2,.03])
+    curve=ContinuousTrajectory([6.],[c],0.,0.)
+    assert corridor.safe_curve(curve)
+    assert not check_stop_headroom(curve,0.,corridor,PLAN_MARGIN,departing=True)
+    c[3:,1]*=.1
+    with pytest.raises(ValueError,match='terminal_map_headroom'):
+        check_stop_headroom(ContinuousTrajectory([6.],[c],0.,0.),0.,corridor,PLAN_MARGIN,departing=True)
+    runtime.state[29,36,6]=-1
+    runtime.rebuild()
+    assert not corridor.safe_curve(curve)
+
+
+def test_shifted_planning_stop_keeps_native_jet_and_clears_overhead_voxel():
+    from core.planning.bspline_trajectory import _brake_candidates, native_prefix
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
+    runtime,native=maps()
+    runtime.state[29,36,7]=-1
+    runtime.rebuild()
+    corridor=ExecutionCorridor(runtime,native)
+    terminal=ExecutionCorridor(runtime,native,.40)
+    c=np.zeros((6,3))
+    c[0]=[8.8,11.05,1.5]
+    c[1,1]=.04
+    prefix=native_prefix(ContinuousTrajectory([1.],[c],0.,0.),1.)
+    straight=next(_brake_candidates(prefix,corridor,None,check_path=False))[0]
+    with pytest.raises(ValueError,match='terminal_map_headroom'):
+        check_stop_headroom(straight,0.,corridor,PLAN_MARGIN)
+    for candidate,brake in _brake_candidates(prefix,corridor,None,check_path=False,terminal=terminal):
+        end=candidate.sample(candidate.duration)[0]
+        if not terminal.box_safe(end,end):
+            continue
+        assert corridor.safe_curve(candidate)
+        check_stop_headroom(candidate,0.,corridor,PLAN_MARGIN)
+        np.testing.assert_allclose(brake.sample(0.)[:3],prefix.sample(1.)[:3],atol=1e-9)
+        np.testing.assert_allclose(brake.sample(brake.duration)[1:3],0.,atol=1e-9)
+        break
+    else:
+        pytest.fail('No certified C2 terminal candidate')

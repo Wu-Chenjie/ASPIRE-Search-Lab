@@ -181,3 +181,28 @@ int main(){
  assert(r.roots().size()==3);
 }
 ''')
+
+
+def test_confirmed_revisits_after_arm_filter_and_coexisting_people(tmp_path):
+    from test_native_static_events import compile_run
+    compile_run(tmp_path, r'''#include "target_registry.hpp"
+#include <cassert>
+using namespace racer_task;
+TargetObservation person(int id,double t,double x){
+ TargetObservation o;o.key={"uav0","s",std::uint64_t(id)};o.sequence=o.revision=1;
+ o.first=o.capture=t;o.frame_version="v";o.visual="visually_confirmed";
+ o.localization="reliable";o.has_position=true;o.position={x,0.,1.};
+ o.confidence=.9;o.support=5;o.support_first=t-.8;return o;
+}
+int main(){
+ TargetRegistry r;
+ // Only the body passed the registered seam filter on the 614/615 frame.
+ for(auto o:{person(262,69.,4.),person(614,97.,4.132),person(634,141.,4.16),person(860,158.,4.21)}){
+  assert(r.ingest(o,o.capture).accepted);r.associate({o.key},o.capture);
+  assert(r.roots().size()==1);
+ }
+ TargetRegistry pair;auto a=person(614,97.,4.),b=person(615,97.,4.23);
+ assert(pair.ingest(a,97.).accepted&&pair.ingest(b,97.).accepted);
+ pair.associate({a.key,b.key},97.);
+ assert(pair.cannot_link.count(TargetRegistry::pair(a.key,b.key))&&pair.roots().size()==2);
+}''')

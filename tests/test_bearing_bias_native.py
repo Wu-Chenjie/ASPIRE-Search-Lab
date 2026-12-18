@@ -67,17 +67,17 @@ int main(){
  auto current=original;current.key.counter=14;current.capture=11.;current.identity_deadline=11.75;
  assert(scheduled.ingest(current,11.05).accepted);queue.sync(scheduled,11.05);
  const auto first=queue.start(11.05,{},&scheduled);
- assert(first&&first->evidence.key==current.key&&first->priority);
+ assert(first&&first->evidence.key==current.key);
  assert(queue.review_budget.reservations.size()==1&&queue.stats().pending==0);
  queue.retry(first->token);
  const auto retry=queue.start(11.06,{},&scheduled);
- assert(retry&&retry->evidence.key==current.key&&!retry->priority);
+ assert(retry&&retry->evidence.key==current.key);
  queue.finish(retry->token);
 
  auto refreshed=stale;refreshed.sequence=2;refreshed.capture=11.1;refreshed.identity_deadline=11.85;
  assert(scheduled.ingest(refreshed,11.15).accepted);queue.sync(scheduled,11.15);
  const auto recovered=queue.start(11.15,{},&scheduled);
- assert(recovered&&recovered->evidence.key==stale.key&&recovered->priority&&recovered->evidence.sequence==2);
+ assert(recovered&&recovered->evidence.key==stale.key&&recovered->evidence.sequence==2);
 }
 ''')
     subprocess.run([compiler,'-std=c++17','-O2','-I',str(header),str(source),'-o',str(binary)],check=True,capture_output=True,text=True)
@@ -163,15 +163,11 @@ int main(){
  auto lower_cost=nearby;lower_cost.id=6;lower_cost.cost=.5;lower_cost.review_view=false;
  auto low_baseline=nearby;low_baseline.id=-1;low_baseline.cost=1.;
  assert(!review.choose(low_baseline,{nearby},10).changed);
- auto priority=review.choose(low_baseline,{nearby,lower_cost},10,true);
- assert(priority.selected==nearby.id&&priority.reason=="fresh_review_priority");
+ auto bounded=review.choose(low_baseline,{nearby,lower_cost},10);
+ assert(!bounded.changed&&bounded.scores[1].reason=="bounded_detour_cost_rejected");
+ assert(bounded.scores[2].adjusted_cost>=3.);
  low_baseline.reachable=false;
- assert(!review.choose(low_baseline,{nearby},10).changed);
- assert(review.choose(low_baseline,{nearby,lower_cost},10,true).selected==nearby.id);
- nearby.reachable=false;
- assert(!review.choose(low_baseline,{nearby,lower_cost},10,true).changed);
- nearby.reachable=true;nearby.point=retreat.point;
- assert(!review.choose(low_baseline,{nearby},10,true).changed);
+ assert(!review.choose(low_baseline,{nearby,lower_cost},10).changed);
  assert(p.explain(retreat,p.cues.begin()->second,10.2).value>0); // legacy bearing bias
  std::cout<<"PASS_NATIVE_BEARING no_evidence directional unreachable expired disabled coverage budget invalid\n";
 }

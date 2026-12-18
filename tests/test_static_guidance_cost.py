@@ -21,7 +21,11 @@ int main(){
  stat.cues.at({0,1}).uses=1000;
  assert(stat.mayScore(1000.));assert(stat.hasFresh(1000.));
  assert(stat.explain(detour,stat.cues.at({0,1}),1000.).value==1.);
+ assert(!stat.choose(base,{detour},1000.).changed);
+ base.cost=16.;detour.cost=20.;detour.review_view=true;
  auto selected=stat.choose(base,{detour},1000.);
+ assert(selected.scores.back().adjusted_cost==13.);
+ base.cost=1.;
  assert(selected.changed&&selected.selected==0);
  for(const auto&s:selected.scores)assert(s.adjusted_cost>=0.);
  assert(!legacy.hasFresh(1000.)); // legacy behavior unchanged for comparison

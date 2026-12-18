@@ -93,7 +93,29 @@ def native_trajectory(packet):
     return result
 
 
-def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True):
+def _planning_stops(p,v,a,limits,terminal):
+    yield from brake_shapes(p,v,a,limits)
+    if terminal is None:
+        return
+    # Search nearby stops on the last long brake. The quintic shift
+    # preserves both C2 jets and the entire native prefix.
+    T = BRAKE_DURATIONS[-1]
+    base = stopping_polynomial(p,v,a,T)
+    for step in (-1,1,-2,2):
+        for axis in (0,1):
+            for z in (0.,-.5,.5):
+                offset = np.array([0.,0.,z])
+                offset[axis] = step
+                offset *= terminal.runtime.resolution
+                end = base.sum(axis=0)+offset
+                if not terminal.box_safe(end,end):
+                    continue
+                shifted = base.copy()
+                shifted[3:] += np.outer([10.,-15.,6.],offset)
+                yield [T],[shifted]
+
+
+def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True, terminal=None):
     p,v,a,h,r=curve.sample(curve.duration);alpha=curve.yaw_acceleration(curve.duration)
     if max(np.linalg.norm(v),np.linalg.norm(a),abs(r),abs(alpha))<1e-5:
         yield curve, None
@@ -101,7 +123,7 @@ def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_lim
     limits=motion_limits()
     if check_limits and not limits.accepts(curve):
         return
-    for durations, coefficients in brake_shapes(p, v, a, limits):
+    for durations, coefficients in _planning_stops(p,v,a,limits,terminal):
         T = sum(durations)
         y = stopping_polynomial(h, r, alpha, T)
         try:
@@ -166,7 +188,7 @@ def frontier_end_times(curve, runtime):
             break
 
 
-def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon=None, diagnostics=None):
+def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon=None, diagnostics=None, terminal=None):
     """Authorize the longest tested native prefix with a known-free stop.
 
     If the reserve validator only depends on a fixed reaction horizon, pass
@@ -201,7 +223,7 @@ def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon
         reserve_before_brake = reserve_horizon is not None and prefix.duration > reserve_horizon
         if limits_ok is None:
             limits_ok = motion_limits().accepts(curve)
-        for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,check_limits=not limits_ok):
+        for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,check_limits=not limits_ok,terminal=terminal):
             brake_time = brake.duration if brake is not None else 0.
             if stepped and brake is not None and not runtime.safe_curve(brake):
                 status['stage']='continuous_brake'

@@ -22,7 +22,7 @@ from core.planning.execution_safety import (
     SITL_FRONTIER_PADDING_M, TRACKING_MARGIN, TRACKING_BRAKE_TRIGGER, ExecutionCorridor, NativeSafetyMap,
     certified_brake, certified_stopped_reference, certified_terminal_hold,
     reference_step_distance, relaxed_sitl_execution, frontier_sitl_execution, static_reference_jump_limit,
-    stopping_reserve, tracking_brake_trigger,
+    stopping_reserve, tracking_brake_trigger, check_stop_headroom, PLAN_MARGIN, WARNING_MARGIN,
 )
 from core.planning.continuous_trajectory import ContinuousTrajectory
 from core.planning.motion_limits import motion_limits
@@ -43,6 +43,7 @@ def wrap(x):
 class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
     def __init__(self):
         super().__init__('view_executor')
+        self.static_pair = self.declare_parameter('static_pair', False).value
         self.id = int(self.declare_parameter('drone_id', 0).value)
         bind_capture(self,'executor')
         self.motion_limits = motion_limits()
@@ -331,6 +332,13 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
             self.safety_hold_valid = True
             return
         reason='remaining_corridor_changed' if fresh else 'measured_map_stale'
+        if fresh and remaining_safe and not tracking_pressure and self.static_pair:
+            try:
+                self.departing = check_stop_headroom(self.curve,self.curve_time,corridor,
+                                                     WARNING_MARGIN,departing=self.departing)
+            except ValueError as error:
+                remaining_safe = False
+                reason = 'preventive_brake: '+str(error)
         elective_stop=None
         if collision_brake and self.collision_stop_request.get('purpose')=='review':
             strict=ExecutionCorridor(self.safety_replica.map,self.native_safety)
@@ -606,6 +614,11 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
                 detail = 'mapper_age'
             elif not corridor.safe_curve(curve):
                 detail = 'continuous_geometry'
+            elif self.static_pair:
+                try:
+                    self.departing = check_stop_headroom(curve,0.,corridor,PLAN_MARGIN,departing=True)
+                except ValueError as error:
+                    detail = str(error)
             if detail:
                 reason = 'latest_execution_corridor_rejected'
                 if os.environ.get('ASPIRE_FRONTIER_STEPS') == '1':

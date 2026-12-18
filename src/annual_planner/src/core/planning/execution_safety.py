@@ -147,7 +147,7 @@ class NativeSafetyMap:
         return True
 
 
-def polynomial_box(coefficients, lo, hi):
+def _bernstein_controls(coefficients, lo, hi):
     """Convex hull of degree-five Bernstein controls on [lo, hi]."""
     c = np.asarray(coefficients)
     q = np.zeros_like(c)
@@ -157,6 +157,11 @@ def polynomial_box(coefficients, lo, hi):
     b = np.zeros_like(c)
     for i in range(6):
         for k in range(i+1): b[i] += q[k]*math.comb(i,k)/math.comb(5,k)
+    return b
+
+
+def polynomial_box(coefficients, lo, hi):
+    b = _bernstein_controls(coefficients, lo, hi)
     return b.min(axis=0), b.max(axis=0)
 
 
@@ -368,6 +373,88 @@ def stopping_reserve(curve, progress, corridor, horizon=REACTION_HORIZON):
     if not corridor.safe_curve(reserve,progress):
         raise ValueError('Latency interval before stopping is blocked')
     return reserve,boundary
+
+
+# Additional clearance to measured occupied voxels. The strict
+# native tube, flight limits and actual braking certificate are unchanged.
+PLAN_MARGIN = .46
+WARNING_MARGIN = .35
+
+
+def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
+    """Check the continuous suffix and a latency-delayed stop on this map."""
+    m = corridor.runtime
+    rx, rz = m.clearance/m.metric[0], m.clearance/m.metric[2]
+    cell = m.resolution/2
+
+    def clear(controls, escape):
+        low, high = controls.min(axis=0), controls.max(axis=0)
+        center, half = (low+high)/2, (high-low)/2
+        radius = m.clearance + np.linalg.norm((half+cell+margin)*m.metric)
+        ids = m.obstacle_tree.query_ball_point(center*m.metric, radius)
+        if not ids:
+            return True
+        # The extra band protects against inward movement of a measured
+        # surface. Unknown and padded cells still block the full strict tube.
+        centers = m.obstacle_centers[ids]
+        idx = m.indices(centers)
+        inside = ((idx >= 0) & (idx < m.shape)).all(axis=1)
+        occupied = centers[inside][m.state[tuple(idx[inside].T)] == 1]
+        if not len(occupied):
+            return True
+        offsets = center-occupied
+        gaps = np.maximum(abs(offsets)-half-cell, 0.)
+        distances = _ellipsoid_distance(gaps, rx, rz)
+        if distances.min() >= margin:
+            return True
+        if not escape:
+            return False
+        # Only a voxel that can attain the minimum matters. Bound the
+        # nearest distance from above by the best farthest-corner bound.
+        upper = _ellipsoid_distance(np.maximum(abs(offsets)+half-cell, 0.), rx, rz).min()
+        possible = offsets[distances <= min(upper, margin)+1e-10]
+        # Bound signed box gaps times the Bernstein velocity controls.
+        # The ellipsoid normal has components gap_i/(radius_i² + t).
+        # After clearing both denominators its dot product with velocity
+        # is affine in t >= 0. Check intercept and slope, allowing motion
+        # along a tiled wall even when approaching the next tile edge.
+        lo = possible-half
+        hi = possible+half
+        lo = lo-np.clip(lo,-cell,cell)
+        hi = hi-np.clip(hi,-cell,cell)
+        v = np.diff(controls, axis=0)[:,None,:]
+        bound = np.minimum(lo*v,hi*v)
+        return (np.all(bound.sum(axis=2) >= -1e-12) and
+                np.all(bound @ [rz**2,rz**2,rx**2] >= -1e-12))
+
+    def span(c, lo, hi, duration, escape):
+        if clear(_bernstein_controls(c, lo, hi), escape):
+            return
+        if (hi-lo)*duration <= .01:
+            raise ValueError('insufficient_continuous_stop_headroom')
+        mid = (lo+hi)/2
+        span(c, lo, mid, duration, escape)
+        span(c, mid, hi, duration, escape)
+
+    def check(path, escape):
+        for i,(c,T) in enumerate(zip(path.coefficients,path.durations)):
+            if path.knots[i+1] <= progress:
+                continue
+            span(c,max(0.,(progress-path.knots[i])/T),1.,T,escape)
+
+    point = curve.sample(progress)[0]
+    escape = departing and not clear(point[None,:], False)
+    if escape and progress == 0. and np.linalg.norm(curve.sample(0.)[1]) > 1e-5:
+        raise ValueError('departure_requires_stationary_root')
+    endpoint = curve.sample(curve.duration)[0]
+    terminal = ExecutionCorridor(m,corridor.native, min(margin,TRACKING_MARGIN+cell))
+    if not terminal.box_safe(endpoint,endpoint) or not clear(endpoint[None,:], False):
+        raise ValueError('insufficient_terminal_map_headroom')
+    check(curve, escape)
+    reserve, _ = stopping_reserve(curve, progress, corridor)
+    if reserve is not curve:
+        check(reserve, escape)
+    return escape
 
 
 def certified_stopped_reference(curve, progress, reference, actual, corridor):

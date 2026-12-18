@@ -17,7 +17,11 @@ class CPUProfile:
         self.other_cpus=None;self.parent_installed=False
         if reserve_px4:
             self.roles['px4']=[self.allowed[3]]
-            self.other_cpus=[c for c in self.allowed if c!=self.allowed[3]]
+            # Keep graph startup and image processing off both sides of XRCE.
+            if len(self.allowed)>=8:
+                self.roles.update(px4_bridge_node=[self.allowed[4]],agent=[self.allowed[5]])
+            reserved={c for role in ('px4','px4_bridge_node','agent') for c in self.roles.get(role,())}
+            self.other_cpus=[c for c in self.allowed if c not in reserved]
     @staticmethod
     def parent_tasks():
         return [int(tid) for tid in os.listdir('/proc/self/task')]
