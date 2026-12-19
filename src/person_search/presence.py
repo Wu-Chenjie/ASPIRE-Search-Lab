@@ -207,6 +207,7 @@ class PresenceTrack:
     visual_state:str='person_candidate'
     visual_reason:str='insufficient_rgb_sequence'
     rgb_hits:list=field(default_factory=list)
+    low_score_return_s:float=-1.
     nav_hits:list=field(default_factory=list)
     nav_supported:bool=False
     captures:int=0
@@ -242,6 +243,7 @@ class PresenceTrack:
 CONTINUATION_BOX_IOU = .60
 CONTINUATION_MASK_IOU = .70
 SIDE_MASK_IOU = .30
+RECENT_HIT_NS = 100_000_000
 
 
 @dataclass(frozen=True)
@@ -367,7 +369,7 @@ class PresenceTracker:
         sustained = [k for k, n in votes.items() if n >= self.visual.min_frames]
         if sustained:
             return sustained[0] if sum(n > 0 for n in votes.values()) == 1 else None
-        return recent[0] if stamp_ns-latest <= 100_000_000 else None
+        return recent[0] if stamp_ns-latest <= RECENT_HIT_NS else None
 
     def _rotation_dominant(self, previous, current):
         # Compare translation to the rotational chord at the 0.25 m
@@ -384,7 +386,7 @@ class PresenceTracker:
                 if len(tracks[k])==1:
                     locked[i]=k
                     continue
-            if stamp_ns-previous_ns>100_000_000:
+            if stamp_ns-previous_ns>RECENT_HIT_NS:
                 continue
             k = self._recent_candidate(candidates, previous_ns, stamp_ns)
             if k is None:
@@ -462,7 +464,7 @@ class PresenceTracker:
             # calibrated IDs for one continuous mask. Require strong overlap
             # across this short gap and retain the one-to-one ambiguity gate.
             mixed_view = (view is None) != (previous is None)
-            if mixed_view and (lost or gap_ns > 100_000_000):
+            if mixed_view and (lost or gap_ns > RECENT_HIT_NS):
                 continue
             if view is None or previous is None:
                 projection=None
@@ -554,6 +556,10 @@ class PresenceTracker:
             withhold_vote = (t.lifecycle_state=='lost' and
                                   (len(matches)>1 or len(by_track[t.id])>1))
             if t.lifecycle_state=='lost':
+                # A weak detection after an interruption can recover the
+                # source, but one subsequent vote cannot validate that return.
+                if stamp_ns-t.last_capture_ns > RECENT_HIT_NS and d.confidence < self.visual.min_confidence:
+                    t.low_score_return_s = capture
                 # A partial match alone cannot carry votes across a miss.
                 edge=matches[t.id]
                 if edge.mask_iou is not None and not edge.reciprocal_majority():
@@ -583,7 +589,8 @@ class PresenceTracker:
                 t.rgb_hits=[s for s in t.rgb_hits if capture<=s+self.visual.max_gap_s]
             if t.rgb_hits:
                 span=t.rgb_hits[-1]-t.rgb_hits[0]
-                if t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames and span+1e-9>=self.visual.min_span_s:
+                if (t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames
+                        and span+1e-9>=self.visual.min_span_s and t.rgb_hits[-2]>=t.low_score_return_s):
                     t.visual_state='visually_confirmed';t.visual_reason='continuous_trusted_rgb';t.confirmed_capture_s=capture;t.confirmed_processing_s=processing_s
                     self.event(t,'visual_confirmed',capture,processing_s,algorithm_judgement=True,identity_scope='short_time_image_association',rgb_frames=len(t.rgb_hits),rgb_span_s=span)
             elif t.visual_state!='visually_confirmed':t.visual_reason='rgb_confidence_below_gate'

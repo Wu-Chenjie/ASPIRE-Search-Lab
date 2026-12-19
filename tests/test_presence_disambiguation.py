@@ -181,3 +181,22 @@ def test_centred_recheck_never_wraps_or_renormalizes_clipped_masks():
     clipped[:,15] = True
     assert not centered_mask_majority(mask_support(old),mask_support(clipped),
                                       (4,0,12,16),(7,0,12,16))
+
+
+@pytest.mark.parametrize('gap,score,delayed', [(100, .49, False), (101, .49, True), (101, .70, False)])
+def test_low_score_return_after_a_gap_requires_two_new_votes(gap, score, delayed):
+    from person_search.presence import PresenceConfig
+    t = PresenceTracker(PresenceConfig(min_frames=5, min_span_s=.8))
+    for ms in (1000, 1200, 1400, 1600, 1700):
+        put(t, ms, [person(80)], view())
+    put(t, 1750, [], view())
+    assert put(t, 1700+gap, [person(80, score)], view()) == {0:1}
+    put(t, 1820, [person(80)], view())
+    track = t.at(1)
+    assert (track.visual_state == 'person_candidate') == delayed
+    assert len(track.rgb_hits) == (6 if score < .70 else 7)
+    put(t, 1840, [person(80, .65)], view())
+    assert (track.visual_state == 'person_candidate') == delayed
+    put(t, 1860, [person(80)], view())
+    assert track.visual_state == 'visually_confirmed'
+    assert len([e for e in t.events if e['event'] == 'visual_confirmed']) == 1
