@@ -139,7 +139,7 @@ def has_surface_measurement(row):
 
 
 class SurfaceFusion:
-    """Same representation only, bounded in time; rejection clears current XYZ."""
+    """The window qualifies the latest measured surface and bounds its scatter."""
     def __init__(self):
         self.samples=[];self.current=None;self.last_reliable=None;self.state='unknown';self.reasons=['no_qualified_surface'];self.last_capture=-1.
     def observe(self,row,capture,processing,association_reliable=True):
@@ -152,15 +152,29 @@ class SurfaceFusion:
             # identity uncertainty, dispersion, or expiry still clears.
             self.reject(reason,preserve_qualified=True);return
         point=np.asarray(row['xyz'],float);cov=np.asarray(row['quality']['covariance_m2'],float)
-        self.samples=[s for s in self.samples if capture-s[0]<=2.]
-        self.samples.append((capture,point,cov))
+        depth_ns=row['quality'].get('registration',{}).get('depth_stamp_ns')
+        depth_time=capture if depth_ns is None else depth_ns*1e-9
+        # Reprojected RGB frames may share one physical depth acquisition.
+        if self.samples and depth_time<=self.samples[-1][0]:
+            self.reject('non_increasing_depth_stamp',preserve_qualified=True);return
+        self.samples=[s for s in self.samples if depth_time-s[0]<=2. and capture-s[2]<=2.]
+        self.samples.append((depth_time,point,capture))
         values=np.array([s[1] for s in self.samples]);median=np.median(values,axis=0);deviation=float(np.max(np.linalg.norm(values-median,axis=1)))
         if deviation>.25:self.reject('surface_sequence_dispersion');return
-        if len(self.samples)<2 or capture-self.samples[0][0]<.4-1e-9:self.state='unreliable';self.reasons=['insufficient_qualified_surface_sequence'];return
+        first,_,first_rgb=self.samples[0]
+        if len(self.samples)<2 or min(depth_time-first,capture-first_rgb)<.4-1e-9:
+            self.state='unreliable';self.reasons=['insufficient_qualified_surface_sequence'];return
         centered=values-median
-        scatter=centered.T@centered/(len(values)-1);covariance=scatter+sum(s[2] for s in self.samples)/len(self.samples)
-        quality=dict(row['quality'],qualified_frames=len(values),span_s=capture-self.samples[0][0],dispersion_m=deviation,covariance_calibrated=False,uncertainty_scope='visible-surface disagreement plus modelled pose floor; not body-centre bound')
-        self.current=dict(xyz=median.tolist(),capture_time_s=capture,first_support_time_s=self.samples[0][0],processing_time_s=processing,frame='map',representative_point='median_retained_visible_surface_component_not_body_centre',covariance_m2=covariance.tolist(),covariance_calibrated=False,quality=quality,method='robust_surface_sequence_v1')
+        scatter=centered.T@centered/(len(values)-1)
+        # cov already includes this measurement's common pose floor.
+        quality=dict(row['quality'],qualified_frames=len(values),span_s=depth_time-first,
+            dispersion_m=deviation,covariance_calibrated=False,
+            uncertainty_scope='current measurement and common pose plus window scatter, uncalibrated visible surface')
+        self.current=dict(xyz=point.tolist(),capture_time_s=depth_time,first_support_time_s=first,
+            processing_time_s=processing,frame='map',
+            representative_point='median_retained_visible_surface_component_not_body_centre',
+            covariance_m2=(cov+scatter).tolist(),covariance_calibrated=False,quality=quality,
+            method='current_surface_with_sequence_scatter_v2')
         self.last_reliable=dict(self.current,history_only=True);self.state='reliable';self.reasons=[]
     def reject(self,reason,preserve_qualified=False):
         # A stale processing result is not a contradictory surface measurement.
@@ -170,4 +184,5 @@ class SurfaceFusion:
         if not preserve_qualified:self.samples=[]
         self.state='unknown' if any(k in reason for k in ('missing','no_','uncertain')) else 'unreliable';self.reasons=[reason]
     def expire(self,now):
-        if self.current and not 0<=now-self.last_capture<=2.:self.current=None;self.samples=[];self.state='expired';self.reasons=['surface_capture_expired']
+        if self.current and not (0<=now-self.last_capture<=2. and 0<=now-self.current['capture_time_s']<=2.):
+            self.current=None;self.samples=[];self.state='expired';self.reasons=['surface_capture_expired']

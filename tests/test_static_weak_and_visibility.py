@@ -42,9 +42,10 @@ def test_capture_aligned_surface_visibility_is_bounded_and_not_body_absence():
     assert row['state']=='clear' and row['scope']=='visible_surface_region'
     assert row['anchor_capture_s']==1. and not row['detected_source']
     assert visibility_batch(e,tracker,2_000_000_000,image,k,np.eye(4),2.1,config,'test-calibration') is None
+    e.last_qualified[1]['quality']=dict(registration=dict(rgb_stamp_ns=1_020_000_000))
     image[50,50]=1.
     row=visibility_batch(e,tracker,3_000_000_000,image,k,np.eye(4),3.1,config,'test-calibration')['regions'][0]
-    assert row['state']=='occluded'
+    assert row['state']=='occluded' and row['anchor_capture_s']==1.02
     image[50,50]=0.
     assert visibility_batch(e,tracker,4_000_000_000,image,k,np.eye(4),4.1,config,'test-calibration')['regions'][0]['state']=='unknown'
 

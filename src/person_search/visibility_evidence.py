@@ -33,6 +33,11 @@ def visibility_batch(evidence,tracker,ns,depth,k,transform,now,config,model_id):
     evidence.visibility_cursor = (start + stride) % count
     for ident,point in selected:
         if point['capture_time_s']>capture:continue
+        # The native anchor key is the RGB observation stamp, including
+        # when a static scene was reprojected from a different depth stamp.
+        rgb_ns=point.get('quality',{}).get('registration',{}).get('rgb_stamp_ns')
+        anchor_stamp=point['capture_time_s'] if rgb_ns is None else rgb_ns*1e-9
+        if anchor_stamp>capture:continue
         radius=point['radius_m'];center=point['xyz'];extent=[radius]*3
         if remaining<config.min_pixels:
             v=Visibility('unknown','frame_visibility_compute_budget',capture)
@@ -42,7 +47,7 @@ def visibility_batch(evidence,tracker,ns,depth,k,transform,now,config,model_id):
             v=projected_visibility(center,extent,prepared,capture,config,remaining)
             remaining-=v.checked_pixels
         rows.append(dict(robot=evidence.robot,session=evidence.session,counter=str(ident),
-            capture_s=capture,anchor_capture_s=point['capture_time_s'],frame_version=evidence.frame_version,
+            capture_s=capture,anchor_capture_s=anchor_stamp,frame_version=evidence.frame_version,
             cx=center[0],cy=center[1],cz=center[2],ex=extent[0],ey=extent[1],ez=extent[2],
             state=v.state,reason=v.reason,scope='visible_surface_region',model_id=model_id,
             detected_source=ident in detected,checked_pixels=v.checked_pixels))

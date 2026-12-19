@@ -117,3 +117,40 @@ def test_thin_mask_rejects_range_instead_of_widening_support_to_meet_pixel_gate(
     strict_3px,_=localize_surfaces([dw],z,K,T,SurfaceConfig(mask_border_px=3))
     assert strict[0]['xyz'] is not None
     assert strict_3px[0]['xyz'] is None and strict_3px[0]['depth_reason']=='insufficient_valid_component_support'
+
+
+def test_current_is_the_depth_capture_with_its_covariance_plus_window_scatter():
+    d,z=sample()
+    fusion=SurfaceFusion()
+    for stamp,depth,noise in [(1.,4.,.05),(1.2,4.,.05),(1.4,4.15,.08)]:
+        rows,_=localize_surfaces([d],z+(depth-4.),K,T,
+            registration_quality=dict(depth_stamp_ns=round(stamp*1e9)),
+            common_covariance_m2=np.eye(3)*noise**2)
+        fusion.observe(rows[0],stamp,stamp+.03)
+        if stamp<1.4:assert fusion.current is None
+    current=fusion.current
+    assert current['xyz']==rows[0]['xyz']
+    assert current['first_support_time_s']==1.
+    assert np.isclose(current['capture_time_s'],1.4)
+    samples=np.array([s[1] for s in fusion.samples])
+    errors=samples-np.median(samples,axis=0)
+    scatter=errors.T@errors/2
+    single=np.array(rows[0]['quality']['covariance_m2'])
+    np.testing.assert_allclose(current['covariance_m2'],single+scatter)
+    np.testing.assert_allclose(current['quality']['covariance_m2'],single)
+    assert not current['covariance_calibrated']
+    fusion.observe(None,1.6,1.63)
+    assert fusion.current is None and fusion.last_reliable['xyz']==rows[0]['xyz']
+
+
+def test_surface_sequence_counts_distinct_actual_depth_captures():
+    d,z=sample()
+    fusion=SurfaceFusion()
+    for rgb,depth in [(1.,1.02),(1.4,1.38),(1.43,1.38),(1.49,1.46)]:
+        rows,_=localize_surfaces([d],z,K,T,
+            registration_quality=dict(depth_stamp_ns=round(depth*1e9)))
+        fusion.observe(rows[0],rgb,rgb+.05)
+        if rgb<1.49:assert fusion.current is None
+    assert fusion.current['quality']['qualified_frames']==3
+    assert np.isclose(fusion.current['first_support_time_s'],1.02)
+    assert np.isclose(fusion.current['capture_time_s'],1.46)
