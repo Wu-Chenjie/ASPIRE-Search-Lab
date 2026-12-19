@@ -1,6 +1,7 @@
 """Exact native B-spline conversion; no endpoint refit or time scaling."""
 import math
 import os
+import time
 import numpy as np
 from scipy.interpolate import BSpline
 from .continuous_trajectory import ContinuousTrajectory
@@ -93,7 +94,7 @@ def native_trajectory(packet):
     return result
 
 
-def _planning_stops(p,v,a,limits,terminal):
+def _planning_stops(p,v,a,limits,terminal,stats):
     yield from brake_shapes(p,v,a,limits)
     if terminal is None:
         return
@@ -108,37 +109,48 @@ def _planning_stops(p,v,a,limits,terminal):
                 offset[axis] = step
                 offset *= terminal.runtime.resolution
                 end = base.sum(axis=0)+offset
+                if stats is not None:
+                    stats['shifted_checked']+=1
                 if not terminal.box_safe(end,end):
+                    if stats is not None:
+                        stats['shifted_blocked']+=1
                     continue
                 shifted = base.copy()
                 shifted[3:] += np.outer([10.,-15.,6.],offset)
                 yield [T],[shifted]
 
 
-def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True, terminal=None):
+def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True, terminal=None, stats=None):
     p,v,a,h,r=curve.sample(curve.duration);alpha=curve.yaw_acceleration(curve.duration)
     if max(np.linalg.norm(v),np.linalg.norm(a),abs(r),abs(alpha))<1e-5:
+        if diagnostics is not None:diagnostics.append(dict(brake_s=0.,stage='stationary'))
         yield curve, None
         return
     limits=motion_limits()
     if check_limits and not limits.accepts(curve):
+        if stats is not None:stats['stage']='prefix_dynamics'
         return
-    for durations, coefficients in _planning_stops(p,v,a,limits,terminal):
+    for durations, coefficients in _planning_stops(p,v,a,limits,terminal,stats):
         T = sum(durations)
+        if diagnostics is not None:
+            attempt=dict(brake_s=float(T),stage='dynamics')
+            diagnostics.append(attempt)
         y = stopping_polynomial(h, r, alpha, T)
         try:
             brake=ContinuousTrajectory(durations,coefficients,h,float(sum(y)-h),yaw_coefficients=y)
             if not limits.accepts(brake):
                 raise ValueError('Trajectory exceeds executor dynamics envelope')
             if check_path and not runtime.safe_path(brake.path()):
-                if diagnostics is not None: diagnostics.append((T,'brake_path'))
+                if diagnostics is not None:attempt['stage']='brake_path'
                 continue
+            if diagnostics is not None:attempt['stage']='join'
             result = join_brake(curve, brake, 'native_racer_bspline_with_brake')
         except ValueError as error:
-            if diagnostics is not None: diagnostics.append((T,str(error)))
+            if diagnostics is not None:attempt['detail']=str(error)
             continue
         # Peak dynamics are the maxima across spans. Both parts have passed
         # those checks, and construction checks the joined yaw's continuity.
+        if diagnostics is not None:attempt['stage']='joined'
         yield result, brake
 
 
@@ -208,41 +220,49 @@ def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon
         ends = np.r_[curve.duration,np.arange(curve.duration-.25,.49,-.25)]
     limits_ok = None
     for end in ends:
-        prefix=curve if end==curve.duration else native_prefix(curve,float(end))
         status = dict(prefix_s=float(end))
-        if diagnostics is not None: diagnostics.append(status)
-        if stepped and not runtime.safe_curve(prefix):
-            status['stage']='continuous_prefix'
-            continue
-        if not stepped and not runtime.safe_path(prefix.path()):
-            status['stage']='sampled_prefix'
-            continue
-        attempts = [] if diagnostics is not None else None
-        if attempts is not None: status['brake_attempts']=attempts
-        status['stage']='no_legal_brake'
-        reserve_before_brake = reserve_horizon is not None and prefix.duration > reserve_horizon
-        if limits_ok is None:
-            limits_ok = motion_limits().accepts(curve)
-        for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,check_limits=not limits_ok,terminal=terminal):
-            brake_time = brake.duration if brake is not None else 0.
-            if stepped and brake is not None and not runtime.safe_curve(brake):
-                status['stage']='continuous_brake'
-                status.pop('detail',None)
-                if attempts is not None: attempts.append((brake_time,'continuous_brake'))
+        if diagnostics is not None:
+            started=time.monotonic()
+            diagnostics.append(status)
+        try:
+            prefix=curve if end==curve.duration else native_prefix(curve,float(end))
+            if stepped and not runtime.safe_curve(prefix):
+                status['stage']='continuous_prefix'
                 continue
-            if not stepped and brake is not None and not runtime.safe_path(stopped.path()):
-                status['stage']='sampled_stopped_path'
-                if attempts is not None: attempts.append((brake_time,'sampled_stopped_path'))
+            if not stepped and not runtime.safe_path(prefix.path()):
+                status['stage']='sampled_prefix'
                 continue
-            if validate_stop is not None:
-                try:
-                    validate_stop(stopped)
-                except ValueError as error:
-                    status.update(stage='stopping_reserve', detail=str(error))
-                    if attempts is not None: attempts.append((brake_time,'stopping_reserve'))
-                    if reserve_before_brake: break
+            attempts = [] if diagnostics is not None else None
+            if attempts is not None:status.update(brake_attempts=attempts,shifted_checked=0,shifted_blocked=0)
+            status['stage']='no_legal_brake'
+            reserve_before_brake = reserve_horizon is not None and prefix.duration > reserve_horizon
+            if limits_ok is None:
+                limits_ok = motion_limits().accepts(curve)
+            for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,check_limits=not limits_ok,terminal=terminal,stats=status if attempts is not None else None):
+                if stepped and brake is not None and not runtime.safe_curve(brake):
+                    status['stage']='continuous_brake'
+                    status.pop('detail',None)
+                    if attempts is not None:attempts[-1]['stage']='continuous_brake'
                     continue
-            status['stage']='accepted'
-            status.pop('detail',None)
-            return stopped,float(end)
+                if not stepped and brake is not None and not runtime.safe_path(stopped.path()):
+                    status['stage']='sampled_stopped_path'
+                    if attempts is not None:attempts[-1]['stage']='sampled_stopped_path'
+                    continue
+                if validate_stop is not None:
+                    if attempts is not None:attempts[-1]['stage']='stopping_reserve'
+                    try:
+                        validate_stop(stopped)
+                    except ValueError as error:
+                        status.update(stage='stopping_reserve', detail=str(error))
+                        if attempts is not None:
+                            attempts[-1]['detail']=str(error)
+                            status['stage']=attempts[-1]['stage']
+                        if reserve_before_brake: break
+                        continue
+                if attempts is not None:attempts[-1]['stage']='accepted'
+                status['stage']='accepted'
+                status.pop('detail',None)
+                return stopped,float(end)
+        finally:
+            if diagnostics is not None:status['wall_s']=time.monotonic()-started
     raise ValueError('No known-free native prefix with C2 stop')

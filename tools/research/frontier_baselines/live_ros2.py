@@ -50,6 +50,39 @@ def fresh_static_source_frame(frame, now):
     return isinstance(frame,dict) and 0.<=now-frame.get('capture_s',-math.inf)<=.75
 
 
+def admission_map(agent, now):
+    native=agent.native_safety
+    stamp=native.stamp if native.state is not None else None
+    depth=agent.last_sensor if math.isfinite(agent.last_sensor) else None
+    return dict(native_sequence=native.sequence,native_stamp_s=stamp,
+                mapper_version=agent.replica.map.version,mapper_stamp_s=depth,
+                native_remaining_s=stamp+MAX_MAP_AGE-now if stamp is not None else None,
+                depth_remaining_s=depth+1.-now if depth is not None else None)
+
+
+def record_admission(agent,row,started,trace,reason,snapshot):
+    now=agent.now()
+    agent.event('native_admission',native_id=row['traj_id'],reason=reason,
+                wall_s=time.monotonic()-started,trials=trace,**admission_map(agent,now))
+    if not snapshot or not trace:return
+    grid=agent.replica.map
+    native=agent.native_safety
+    outcome='rejected' if reason else 'proposed'
+    try:
+        np.savez_compressed(agent.folder/f"prefix-{outcome}-{row['traj_id']}.npz",
+            state=grid.state,native_state=native.state,origin=grid.origin,bounds=grid.bounds,
+            native_origin=native.origin,native_resolution=native.resolution,
+            resolution=grid.resolution,flight_limits=grid.flight_limits,clearance=grid.clearance,
+            native_stamp=native.stamp,mapper_stamp=agent.last_sensor,
+            native_sequence=native.sequence,mapper_version=grid.version,
+            odometry=agent.pose,reference=agent.execution.get('reference',agent.pose),
+            reason=reason or '',trial_steps=json.dumps(trace),proposal=json.dumps(row),
+            motion_limits=json.dumps(motion_limits().to_dict()),
+            voxel_map=os.environ.get('ANNUAL_VOXEL_MAP',''))
+    except OSError as error:
+        agent.event('admission_evidence_unavailable',native_id=row['traj_id'],reason=str(error))
+
+
 class NativeLeaseAgent(StaticCancelGateway, Node):
     def __init__(self,drone,config,transport,output):
         super().__init__('racer_authorization_'+str(drone))
@@ -402,8 +435,11 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
 
     def propose(self,row):
         proposal_started=time.monotonic()
-        trace=[] if os.environ.get('ASPIRE_RECORD_PREFIX_FAILURES')=='1' else None
-        self.event('native_planning_attempt',native_id=row['traj_id'],compute_wall_s=row.get('planning_wall_s'))
+        snapshot=os.environ.get('ASPIRE_RECORD_PREFIX_FAILURES')=='1'
+        static=self.safety_enabled and self.config.get('static_pair')
+        trace=[] if static or snapshot else None
+        self.event('native_planning_attempt',native_id=row['traj_id'],compute_wall_s=row.get('planning_wall_s'),
+                   **(admission_map(self,self.now()) if static else {}))
         if row['traj_id'] in getattr(self, 'failed_observations', {}).values():
             return
         if not self._static_before_propose(row):return self.reject(row,'static_task_cancelled_or_invalid')
@@ -431,7 +467,8 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                 checks['terminal']=ExecutionCorridor(self.replica.map,self.native_safety,
                     margin=TRACKING_MARGIN+0.5*self.replica.map.resolution)
                 checks.update(validate_stop=lambda c:check_stop_headroom(
-                    c,0.,runtime,PLAN_MARGIN,departing=True))
+                    c,0.,runtime,PLAN_MARGIN,departing=True,
+                    diagnostics=trace[-1]['brake_attempts'][-1]))
             curve,native_duration=safe_native_execution(curve,runtime,**checks)
             path=curve.path(.08)
             # Continuous stepped, frontier, and moving C2 modes certify corridors already.
@@ -467,15 +504,7 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
             if self.safety_enabled and handoff:
                 check_handoff_budget(self.now(),self.native_safety.stamp,self.last_sensor,proposal_started)
         except (ValueError,KeyError,TypeError) as exc:
-            if trace:
-                grid=self.replica.map
-                np.savez_compressed(self.folder/f"prefix-rejected-{row['traj_id']}.npz",
-                    state=grid.state,native_state=self.native_safety.state,origin=grid.origin,
-                    resolution=grid.resolution,flight_limits=grid.flight_limits,clearance=grid.clearance,
-                    native_stamp=self.native_safety.stamp,mapper_stamp=self.last_sensor,
-                    native_sequence=self.native_safety.sequence,mapper_version=grid.version,
-                    odometry=self.pose,reference=self.execution.get('reference',self.pose),
-                    reason=str(exc),trial_steps=json.dumps(trace))
+            if trace is not None:record_admission(self,row,proposal_started,trace,str(exc),snapshot)
             if self.diagnostics<3 and 'curve' in locals():
                 runtime=self.replica.map;self.diagnostics+=1
                 try:
@@ -484,6 +513,7 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                     self.event('rejection_evidence_unavailable', reason=str(error))
                 self.event('rejection_geometry',root=curve.sample(0)[0].tolist(),root_safe=runtime.safe_path([curve.sample(0)[0]]),current_safe=runtime.safe_path([self.pose]),reason=str(exc))
             return self.reject(row,str(exc))
+        if static:record_admission(self,row,proposal_started,trace,None,snapshot)
         self.epoch+=1
         intent=dict(token=f'racer:{self.id}:{self.session[:8]}:{self.epoch}',created=self.now(),epoch=self.epoch,
             region=-10000-self.id,native_id=row['traj_id'],committed=False,path=path.tolist(),yaw=terminal_yaw,duration=curve.duration,
@@ -544,6 +574,10 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                         self.replica.map.rebuild(); self.dirty=False
                     geometry_ok = (not maps_changed or (self.replica.map.safe_path(pending['path']) and
                         (not self.safety_enabled or self.corridor(at_rest=boundary is None).safe_curve(self.curves[pending['token']]))))
+                    if self.safety_enabled and self.config.get('static_pair'):
+                        self.event('native_authorization_check',native_id=pending['native_id'],
+                                   geometry_ok=geometry_ok,native_fresh=self.native_safety.fresh(t),
+                                   checked_s=t,**admission_map(self,t))
                     if (not geometry_ok or (self.safety_enabled and not self.native_safety.fresh(t))):
                         self.reject(dict(traj_id=pending['native_id']),'latest_geometry_invalid');self.pending=None
                     else:

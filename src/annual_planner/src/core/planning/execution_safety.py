@@ -381,13 +381,18 @@ PLAN_MARGIN = TRACKING_MARGIN + .30
 WARNING_MARGIN = TRACKING_MARGIN + .21
 
 
-def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
+def check_stop_headroom(curve, progress, corridor, margin, *, departing=False, diagnostics=None):
     """Check the continuous suffix and a latency-delayed stop on this map."""
     m = corridor.runtime
     rx, rz = m.clearance/m.metric[0], m.clearance/m.metric[2]
     cell = m.resolution/2
 
+    # The broad phase only guarantees clearance up to margin. Report the
+    # certified leaf bound capped at zero slack, never rejected parent boxes.
+    slack=0.
     def clear(controls, escape):
+        nonlocal slack
+        slack=0.
         low, high = controls.min(axis=0), controls.max(axis=0)
         center, half = (low+high)/2, (high-low)/2
         radius = m.clearance + np.linalg.norm((half+cell+margin)*m.metric)
@@ -405,7 +410,8 @@ def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
         offsets = center-occupied
         gaps = np.maximum(abs(offsets)-half-cell, 0.)
         distances = _ellipsoid_distance(gaps, rx, rz)
-        if distances.min() >= margin:
+        slack=float(distances.min()-margin)
+        if slack >= 0.:
             return True
         if not escape:
             return False
@@ -428,8 +434,10 @@ def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
                 np.all(bound @ [rz**2,rz**2,rx**2] >= -1e-12))
 
     def span(c, lo, hi, duration, escape):
-        if clear(_bernstein_controls(c, lo, hi), escape):
-            return
+        passed=clear(_bernstein_controls(c, lo, hi), escape)
+        if diagnostics is not None and (passed or (hi-lo)*duration <= .01):
+            diagnostics['min_measured_slack_m']=min(diagnostics['min_measured_slack_m'],slack)
+        if passed:return
         if (hi-lo)*duration <= .01:
             raise ValueError('insufficient_continuous_stop_headroom')
         mid = (lo+hi)/2
@@ -443,16 +451,24 @@ def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
             span(c,max(0.,(progress-path.knots[i])/T),1.,T,escape)
 
     point = curve.sample(progress)[0]
+    if diagnostics is not None:diagnostics['stage']='departure'
     escape = departing and not clear(point[None,:], False)
     if escape and progress == 0. and np.linalg.norm(curve.sample(0.)[1]) > 1e-5:
         raise ValueError('departure_requires_stationary_root')
     endpoint = curve.sample(curve.duration)[0]
     terminal = ExecutionCorridor(m,corridor.native, min(margin,TRACKING_MARGIN+cell))
-    if not terminal.box_safe(endpoint,endpoint) or not clear(endpoint[None,:], False):
+    if diagnostics is not None:diagnostics['stage']='terminal'
+    terminal_ok=terminal.box_safe(endpoint,endpoint)
+    occupied_ok=terminal_ok and clear(endpoint[None,:], False)
+    if terminal_ok and diagnostics is not None:diagnostics['min_measured_slack_m']=min(0.,slack)
+    if not occupied_ok:
         raise ValueError('insufficient_terminal_map_headroom')
+    if diagnostics is not None:diagnostics['stage']='continuous_headroom'
     check(curve, escape)
+    if diagnostics is not None:diagnostics['stage']='stopping_reserve'
     reserve, _ = stopping_reserve(curve, progress, corridor)
     if reserve is not curve:
+        if diagnostics is not None:diagnostics['stage']='delayed_stop_headroom'
         check(reserve, escape)
     return escape
 

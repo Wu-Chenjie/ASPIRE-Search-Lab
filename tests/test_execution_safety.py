@@ -558,3 +558,46 @@ def test_hidden_room_stop_reserves_a_full_axial_cell():
     runtime.rebuild()
     end=curve.sample(4.)[0]
     assert not corridor.box_safe(end,end)
+
+
+def test_static_admission_diagnostics_preserve_decision_and_distinguish_stop_checks(monkeypatch):
+    import core.planning.execution_safety as safety
+    from core.planning.bspline_trajectory import safe_native_execution
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    grid,native=maps()
+    corridor=ExecutionCorridor(grid,native,relaxed_sitl=True)
+    terminal=ExecutionCorridor(grid,native,.4)
+    c=np.zeros((1,6,3))
+    c[0,0]=[2.55,4.05,1.65]
+    curve=ContinuousTrajectory([1.],c,0.,0.,yaw_durations=[1.],yaw_segments=np.zeros((1,6)))
+    trace=[]
+    def run():
+        trace.clear()
+        return safe_native_execution(curve,corridor,terminal=terminal,diagnostics=trace,
+            validate_stop=lambda path:safety.check_stop_headroom(path,0.,corridor,safety.PLAN_MARGIN,
+                departing=True,diagnostics=trace[-1]['brake_attempts'][-1]))
+    before=safe_native_execution(curve,corridor,terminal=terminal,
+        validate_stop=lambda path:safety.check_stop_headroom(path,0.,corridor,safety.PLAN_MARGIN,departing=True))
+    assert run()==before
+    assert trace[0]['brake_attempts']==[dict(brake_s=0.,stage='accepted',min_measured_slack_m=0.)]
+    assert trace[0]['wall_s']>=0
+    # Measured wall ends at y=3.0, leaving <0.55 m beyond the 0.6 m body.
+    grid.state[8,9,5]=1
+    grid.rebuild()
+    with pytest.raises(ValueError,match='No known-free'):
+        run()
+    assert [z['prefix_s'] for z in trace]==[1.,.5]
+    assert trace[0]['brake_attempts'][0]['stage']=='terminal'
+    assert trace[0]['brake_attempts'][0]['min_measured_slack_m']<0
+    grid.state[:]=0
+    grid.rebuild()
+    def no_stop(*args):
+        raise ValueError('No certified terminal stopping reserve')
+    monkeypatch.setattr(safety,'stopping_reserve',no_stop)
+    with pytest.raises(ValueError,match='No known-free'):
+        run()
+    assert trace[-1]['brake_attempts'][0]['stage']=='stopping_reserve'
+    native.state[:]=0
+    with pytest.raises(ValueError,match='No known-free'):
+        run()
+    assert all(z['stage']=='continuous_prefix' and not z.get('brake_attempts') for z in trace)
