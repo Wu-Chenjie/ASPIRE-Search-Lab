@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASPIRE · F450 装配检查</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#182330;background:#f6f7f9;font:14px/1.6 -apple-system,"PingFang SC",sans-serif}
+header,.row,nav,footer{display:flex;align-items:center;gap:12px}
+header{height:68px;padding:0 26px;border-bottom:1px solid #d8dee4;background:#fff}
+.logo{width:27px;height:27px;display:grid;grid-template-columns:1fr 1fr;gap:3px;transform:rotate(45deg);margin:0 6px}
+.logo b{background:#e43d30;border-radius:50% 50% 4px}
+.logo b:nth-child(2){transform:rotate(90deg)}.logo b:nth-child(3){transform:rotate(-90deg);background:#223348}.logo b:last-child{transform:rotate(180deg);background:#223348}
+strong{letter-spacing:1.8px;font-size:17px}header span{font-weight:600;border-left:1px solid #ccc;padding-left:16px}
+small,.mono{font:12px/1.6 ui-monospace,monospace;color:#617083;letter-spacing:.5px}
+header small{margin-left:auto}
+main{display:grid;height:calc(100dvh - 68px);grid-template-columns:minmax(0,1fr) 312px}
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 44%,#fff 0,#eff2f5 55%,#dce1e7)}
+canvas{display:block;cursor:grab;position:absolute;inset:0}canvas:active{cursor:grabbing}
+nav,footer,.key{position:absolute;left:24px;z-index:2}
+nav{top:20px;flex-wrap:wrap;gap:5px}
+button{cursor:pointer;background:#fffffff0;border:1px solid #d6dce2;border-radius:7px;padding:8px 13px;color:#263548;font:inherit}
+button:hover{background:#fce6df}
+button.on{background:#202d40;color:white;border-color:#202d40}
+footer{bottom:18px;border:1px solid #dce2e7;background:#fffffff0;padding:10px 14px;border-radius:10px;gap:9px}
+input{accent-color:#da4131;cursor:pointer}
+aside{background:#fff;padding:24px;overflow:auto;border-left:1px solid #d8dee4}
+h1{font-size:28px;letter-spacing:-.7px;line-height:1.2;margin:8px 0 12px}
+h2{font-size:15px;margin:20px 0 10px}
+#copy{min-height:74px;color:#586476;font-size:13px}
+.row{padding:7px 0;justify-content:space-between;gap:5px;border-bottom:1px solid #e8ebef}
+.row label{flex:1;cursor:pointer}.row button{padding:2px 9px;font-size:12px;border:0;color:#536579}
+.key{bottom:25px;right:20px;left:auto;color:#5e6976;font-size:12px}
+#load{position:absolute;inset:45% 0 auto;text-align:center;font-size:16px}
+details{margin-top:20px;color:#4a5668;font-size:13px}summary{cursor:pointer;font-weight:700}
+#status{color:#b6402a;font-weight:600}
+@media(max-width:1100px){.key{display:none}aside{padding:16px}main{grid-template-columns:minmax(0,1fr) 265px}}
+@media(max-width:760px){header{padding:0 14px;height:58px}header small{display:none}main{display:block;height:auto}#stage{height:66dvh}nav{top:10px;left:10px}button{font-size:12px;padding:6px 9px}footer{font-size:12px;bottom:10px;left:10px}footer input{width:80px}aside{border-top:1px solid #d8dee4}#copy{min-height:0}}
+</style>
+<header><div class="logo"><b></b><b></b><b></b><b></b></div><strong>ASPIRE</strong><span>F450 装配检查</span><small>REV 01　 /　450 MM　 /　QUAD X</small></header>
+<main>
+<section id="stage"><div id="load">正在载入装配体…</div>
+<nav id="views"></nav>
+<footer><label for="gap">分层</label><input type="range" min="0" max="100" value="0" id="gap"><span id="value" class="mono">0%</span><button id="reset">还原整机</button></footer>
+<div class="key">拖动旋转　滚轮缩放　右键平移</div></section>
+<aside>
+<small id="status">01　/　ASSEMBLY</small>
+<h1 id="title">整机布局</h1>
+<div id="copy">红臂为机头。点击部件查看接口，勾选列表控制显示。拖动分层滑块可拆开各层，线束会暂时隐藏。</div>
+<h2>显示部件</h2><div id="layers"></div>
+<details><summary>尺寸与验证范围</summary><p>含桨保约 590 × 590 × 363 mm。轴距 450 mm，桨盘直径 240 mm，护弧内半径 132 mm。机腹测距头离地约 120 mm。</p>
+<p>本页为装配复核模型，孔位和线束需按实机复测。预计满配超出原版 F450 推荐起飞重量。拆桨台架验证前请勿试飞。</p></details>
+</aside></main>
+<script id="payload" type="application/octet-stream">MODEL_DATA</script>
+<script>VIEWER_CODE</script></html>

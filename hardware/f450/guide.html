@@ -1,0 +1,186 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<title>ASPIRE F450 ｜ 装配与接线</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.58 "PingFang SC","Microsoft YaHei",sans-serif;color:#202f40;background:#e6eaef;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+article{position:relative;width:210mm;height:296.8mm;padding:11mm 13mm 16mm;background:white;break-after:page;margin:auto}
+article:last-child{break-after:auto}
+header,footer,.stats,.split{display:flex;justify-content:space-between;align-items:center;gap:18px}
+header,footer{font:600 11px/1.4 Arial;letter-spacing:1.4px;color:#485c70}
+header{border-bottom:1px solid #d2dbe4;padding-bottom:12px;margin-bottom:22px}
+footer{position:absolute;bottom:9mm;left:13mm;right:13mm;border-top:1px solid #d2dbe4;padding-top:10px}
+header b,footer b{color:#cf3926}
+h1,h2,h3{margin:0;line-height:1.25;letter-spacing:-.45px}
+h1{font-size:39px}h2{font-size:29px}h3{font-size:17px;margin-top:19px;margin-bottom:6px}
+p{margin:6px 0 12px}img{display:block;width:100%;object-fit:contain}
+.lead{font-size:15px;color:#57697c;margin:9px 0 17px}
+.stats{padding:22px 0 16px;gap:8px}
+.stats div{flex:1;border-left:3px solid #d64032;padding-left:12px;color:#5a6e80;font-size:12px}
+.stats b{display:block;font:600 25px/1.3 Arial;color:#1a293b}
+em{font-style:normal;color:#c33826;font-weight:600}
+.alert{padding:13px 16px;background:#fff1ed;border-left:3px solid #d64032;margin-top:14px}
+.info{padding:12px 16px;background:#eef4f7;margin-top:12px}
+table{width:100%;border-collapse:collapse;line-height:1.52;font-size:13px}
+th,td{padding:8px 9px;border-bottom:1px solid #dce3eb;vertical-align:top;text-align:left}
+th{color:#fff;background:#23354a;font-weight:500}
+td:first-child{font-weight:600;white-space:nowrap}
+td:nth-child(2):not(:last-child){white-space:nowrap}
+small,.small{font-size:12px;line-height:1.6;color:#526577}
+.split{align-items:flex-start}.split>*{flex:1;min-width:0}
+.split img{max-height:285px}
+a{color:#0c566d;text-decoration:none;border-bottom:1px solid #89acba}
+.panel{background:#f2f5f8}
+svg{font:14px "PingFang SC",sans-serif}
+.tight td{padding-top:5px;padding-bottom:5px}
+code{font-size:12px;color:#0c566d}
+</style>
+<article>
+<header><b>ASPIRE　/　F450</b><span>ASSEMBLY REVIEW　　 2026.12.20</span></header>
+<h1>F450 室内搜索无人机</h1>
+<p class="lead">四旋翼装配与接线　·　机顶 360° 激光雷达　/　前向 RGB-D　/　下视光流与测距</p>
+<img src="01-Assembly.png">
+<div class="stats"><div><b>450 mm</b>电机对角轴距</div><div><b>240 mm</b>9450 桨盘直径</div><div><b>12 mm</b>桨尖至护弧内壁</div><div><b>120 mm</b>测距头离地</div></div>
+<h3>装配基准</h3>
+<p>以照片中机臂、双层中心板和减振飞控为基础，选红臂方向为机头。电池在机腹纵置，沿纵轴可调。雷达和 Jetson 共用刚性支柱，飞控单独减振。下视光流镜头靠近机体中心。</p>
+<div class="alert"><em>动力系统需重新核定</em>　按第 6 页的零件预算，满配约 2.13 kg，超过原版 F450 的 1.60 kg 推荐起飞重量上限。模型供空间、装配和线束复核，暂不具备试飞放行依据。</div>
+<h3>查看文件</h3>
+<p>用浏览器打开 <b>F450.html</b> 可旋转、分层、单看部件。机械复核请用 STEP，细节标识和材质见 Blender 与 GLB。照片没有标尺，未确认的孔位、接头和外壳不能直接用于加工。</p>
+<footer>ASPIRE SEARCH LAB　 /　 REV 01<b>01　 /　 06</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>DIMENSIONS　　 02</span></header>
+<h2>机架尺寸与旋向</h2>
+<p class="lead">以分电板下表面中心为原点。+X 向机头，+Y 向机体左侧，+Z 向上。单位均为 mm。</p>
+<div class="split" style="align-items:center">
+<div style="flex:1.45"><img src="04-Plan.png" class="panel" style="max-height:335px"><small>俯视图中红臂朝右。图示旋向从机顶向下看。</small></div>
+<div>
+<h3>Quad X 编号</h3>
+<table><tr><th>输出</th><th>方位</th><th>旋向</th></tr>
+<tr><td>M1</td><td>前右</td><td>逆时针</td></tr>
+<tr><td>M2</td><td>后左</td><td>逆时针</td></tr>
+<tr><td>M3</td><td>前左</td><td>顺时针</td></tr>
+<tr><td>M4</td><td>后右</td><td>顺时针</td></tr></table>
+<p class="small">以 <a href="https://ardupilot.org/copter/docs/connect-escs-and-motors.html">ArduCopter 标准 X 型</a> 为例。实机按固件输出映射逐个拆桨点动，核对电机位置、旋向和桨毂锁紧方向。</p>
+<h3>姿态与重心</h3>
+<p>机臂与机头成 45°。电池中心先置于 X = −8，装齐线束后按实测重心前后调整。</p>
+</div></div>
+<h3>关键安装尺寸</h3>
+<table><tr><th>对象</th><th>设计值</th><th>依据与复核项</th></tr>
+<tr><td>含桨保整机</td><td>590.2 × 590.2 × 363.1</td><td>由导出 STEP 外包尺寸复算，不含线缆摆动。</td></tr>
+<tr><td>电机中心</td><td>X、Y 各为 ±159.10</td><td>四电机相邻中心距 318.20，桨盘间净距约 78.20。</td></tr>
+<tr><td>电机座</td><td>Ø28 × 24，轴 Ø5</td><td>参考 2212 样本。两对安装孔跨距 16 和 19，核对实物轴头、螺距和螺钉伸入量。</td></tr>
+<tr><td>9450 与护弧</td><td>Ø240，螺距 127</td><td>护弧内半径 132，覆盖 214°，靠机身侧敞开。翼型为近似放样，不用于制桨。</td></tr>
+<tr><td>上下中心板</td><td>Z = 0–2、32–34</td><td>依照片重建的轮廓和走线槽。原装分电板开孔前需确认铜箔走向。</td></tr>
+<tr><td>滑橇</td><td>中心距 236，长约 270</td><td>触地面 Z ≈ −181。需复测脚架压缩后测距头的实际净空。</td></tr>
+</table>
+<div class="info">四个桨盘按整圈包络复核。半径 120、主叶片高度 Z ≈ 54.7–65.4。固定件、线束未进入所检查的桨叶扫掠带。实际装配还需考虑护弧变形、桨叶挠曲、插头长度和线束松弛。</div>
+<footer>MECHANICAL LAYOUT　 /　 MM<b>02　 /　 06</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>SENSOR STACK　　 03</span></header>
+<h2>传感器与分层安装</h2>
+<p class="lead">雷达上方无遮挡，机臂和电调位于相机两侧。电池可从机尾方向抽出，先断电并移开下视托板。</p>
+<div class="split">
+<div style="flex:.95"><img src="06-Layers.png" class="panel" style="max-height:476px"><small>中心舱分解示意，已隐藏机臂、滑橇与线束。</small></div>
+<div>
+<h3 style="margin-top:2px">01　MID-360</h3>
+<p>采用原厂 STEP。底面 Z = 122，扫描中心约 Z = 169。M12 向后。铝板 122 × 122 × 3，底部四孔 48 × 36，M3 螺纹深 5。周围保留散热空间，顶部不承重。</p>
+<h3>02　Jetson Nano</h3>
+<p>按 B01 4GB 开发套件 100 × 80 × 29 布置。载板底面 Z = 80，接口朝后，散热片上方约 10 空隙。满负载时核查温升、供电和 USB 稳定性。</p>
+<h3>03　Pixhawk</h3>
+<p>参考 Pixhawk 1 外壳 81.5 × 50 × 15.5。飞控底部 Z = 46.5，箭头朝机头。线束留软弯，避免拉紧减振板。接收机装在后下层。</p>
+<h3>04　机腹</h3>
+<p>电池用防滑垫和两道绑带固定。下视托板独立悬挂，光流镜头中心约 (0, −1, −53)，测距头朝下、前端 Z = −61。</p>
+</div></div>
+<div class="split" style="margin-top:17px">
+<div><img src="02-Tower.png" style="height:205px;background:#e6eaed;object-fit:cover;object-position:center bottom"><h3>D435i　前下视</h3>
+<p>机壳中心 (109, 0, −23)，下俯 15°。双目基线 50，后部 M3 孔距 45，拧入量最多 3。按 87° × 58° 深度视场采样未见遮挡，外参需实机标定。</p></div>
+<div><img class="panel" src="03-Belly.png" style="height:205px;object-fit:cover"><h3>匿名 V4　独立测距</h3>
+<p>光流板按照片估算 22 × 40，泡棉减振，USB 朝机体左侧。测距头按 TFmini-S 的 42 × 15 × 16 外形建模，实物需确认版本并完成方向校准。</p></div></div>
+<footer>SENSOR MOUNTS　 /　 MM<b>03　 /　 06</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>POWER &amp; DATA　　 04</span></header>
+<h2>供电与信号接线</h2>
+<p class="lead">实线表示供电支路。图中每条电源支路均含正极和回流地，信号接法见下表。</p>
+<svg viewBox="0 0 690 324" width="100%" class="panel" style="display:block;height:285px;margin-bottom:7px">
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0L7,3.5L0,7Z" fill="#cb4937"/></marker></defs>
+<g fill="none" stroke="#cb4937" stroke-width="2" marker-end="url(#arr)">
+<path d="M145 39H206"/><path d="M379 39H503"/><path d="M291 60V90"/>
+<path d="M302 113H504"/><path d="M108 133V171H211"/><path d="M108 160V229H211"/><path d="M108 219V287H211"/>
+<path d="M392 171H504"/><path d="M392 229H504"/><path d="M392 287H504"/></g>
+<g fill="white" stroke="#a9b8c7" stroke-width="1">
+<rect x="17" y="18" width="128" height="42" rx="5"/><rect x="207" y="18" width="172" height="42" rx="5"/>
+<rect x="505" y="18" width="168" height="42" rx="5"/><path d="M303 91H19V134H303Z" fill="#23354a"/>
+<rect x="505" y="92" width="168" height="42" rx="5"/><rect x="212" y="150" width="180" height="42" rx="5"/>
+<rect x="505" y="150" width="168" height="42" rx="5"/><rect x="212" y="208" width="180" height="42" rx="5"/>
+<rect x="505" y="208" width="168" height="42" rx="5"/><rect x="212" y="266" width="180" height="42" rx="5"/>
+<rect x="505" y="266" width="168" height="42" rx="5"/></g>
+<g text-anchor="middle" fill="#203043" font-weight="600">
+<text x="81" y="44">4S　14.8 V</text><text x="293" y="44">电源模块 PM</text><text x="589" y="44">Pixhawk POWER</text>
+<text x="161" y="118" fill="#fff">F450 分电板　/　电池母线</text>
+<text x="589" y="118">4 × ESC → 4 × 2212</text><text x="302" y="176">DC-DC　5 V / 4 A</text><text x="589" y="176">Jetson Nano J25</text>
+<text x="302" y="234">稳压　12 V / 2 A</text><text x="589" y="234">MID-360　M12</text>
+<text x="302" y="292">稳压　5 V / 1 A</text><text x="589" y="292">匿名 V4　FC</text></g>
+<g fill="#a03b29" text-anchor="middle" font-size="12"><text x="176" y="31">XT60</text><text x="442" y="30">6P 电源与采样</text><text x="405" y="104">四路并联</text>
+<text x="449" y="162">中心正极</text><text x="449" y="220">独立支路</text><text x="449" y="278">VCC / GND</text></g>
+</svg>
+<table class="tight" style="line-height:1.42"><tr><th>起点</th><th>终点</th><th>信号与电源边界</th></tr>
+<tr><td>Pixhawk MAIN 1–4</td><td>对应 ESC</td><td>每路 PWM 与信号地成对。按无 BEC 的电调建模，三相线接电机。带 BEC 时避免多路正极并联。</td></tr>
+<tr><td>接收机 S.BUS</td><td>RC IN</td><td>信号、供电与地按板上标识对应，勿接到 SBUS OUT。</td></tr>
+<tr><td>Pixhawk TELEM2</td><td>USB 串口 A → Nano</td><td>3.3 V TTL。2 TX → RX，3 RX ← TX，6 GND 共地。1 脚 5 V 不接。4/5 悬空时关闭硬件流控。使用 MAVLink。</td></tr>
+<tr><td>D435i USB-C</td><td>Nano USB 3 A</td><td>全功能 USB 3 线传数据并供电。线夹固定在左侧托板边缘，确认枚举速度和弯头方向。</td></tr>
+<tr><td>MID-360 M12</td><td>Nano RJ45</td><td>用适配的屏蔽线束。1/9 为正，2/3 为地。4/5 为 TX±，6/7 为 RX±。同步及保留脚不用时绝缘。原厂三叉线限调试。</td></tr>
+<tr><td>TFmini-S</td><td>V4 的 ALT</td><td>用配套测距线接入，确认供电、串口和测距模式。不得再向 ALT 并联独立电源。</td></tr>
+<tr><td>V4 的 FC</td><td>USB 串口 B → Nano</td><td>VCC 由独立 5 V 供电。TX/RX 交叉、共地，适配器供电脚不接。先核实逻辑电平、线序、波特率及帧格式。</td></tr>
+</table>
+<div class="info"><b>电源选型</b>　4S 普通 LiPo 满充 16.8 V。图示稳压电流为设计目标。B01 走 J25 时装 J48 跳帽，电源插头 5.5 × 2.1 mm。雷达平均 6.5 W，低温峰值 14 W。按满载电流复核分电板、PM、插头与线径。动力回路与信号线分开走，缩短大电流回路。</div>
+<div class="alert"><em>光流接入尚需软件适配。</em>　匿名串口帧先送 Nano 解析，核实单位、方向、时间戳和测距有效性，再按目标固件支持的消息转发。当前交付不包含串口驱动和飞控融合验证。</div>
+<footer>WIRING SCHEME　 /　 CHECK PINOUT BEFORE POWER<b>04　 /　 06</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>HARNESS ROUTING　　 05</span></header>
+<h2>机尾接口与线束走向</h2>
+<p class="lead">从左后方看机载电脑。可在离线查看页选择「接线」，并单独显示线束和适配器。</p>
+<img src="07-Harness.png" class="panel" style="height:396px">
+<h3>走线索引</h3>
+<table><tr><th>线束</th><th>模型中的走向与固定</th></tr>
+<tr><td>雷达分线</td><td>顶部 M12 朝机尾，出线下弯到分线点。蓝色网线回接 RJ45，红黑电源线走后侧接 12 V 稳压支路。固定时避免插头和线束进入扫描窗口。</td></tr>
+<tr><td>深度相机</td><td>USB 3 从机尾沿左侧托板引到机头，托板边缘两处线夹限位。前端留出弯头插拔空间，避免线束甩进左前、左后桨盘。</td></tr>
+<tr><td>两个 USB 串口</td><td>短转接线接后部两块小模块。一块接飞控 TELEM2，另一块沿紫色线束接下视板 FC。禁止把未确认电平的串口直接接 Jetson GPIO。</td></tr>
+<tr><td>飞控与主电源</td><td>六芯电源模块线独立回到 POWER。四路电调信号和参考地沿各自机臂走线。电池平衡头单独绝缘固定，勿靠近旋翼或金属边缘。</td></tr>
+<tr><td>机腹传感器</td><td>下视模块沿支柱布线，预留拆卸长度。测距短线避开光流镜头。泡棉固定传感器，束带仅用于收线。</td></tr>
+</table>
+<div class="info">模型显示接头外形、布线路径和主要供电分支。多芯线使用一根外护套表示，连接器内部没有逐针建模。实物线序以双方丝印、针脚编号和导通测试为准，切勿按三维线色盲插。</div>
+<footer>REAR VIEW　 /　 CONNECTIONS<b>05　 /　 06</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>MASS &amp; REFERENCES　　 06</span></header>
+<h2>重量预算与实物复核</h2>
+<p class="lead">数字用于判断载荷量级。样本重量来自公开规格，占位重量待替换为实测值。</p>
+<table class="tight"><tr><th>部件</th><th>数量与合计</th><th>取值依据与可点击资料</th></tr>
+<tr><td>F450 机架</td><td>1　/　282 g</td><td><a href="https://www-v1.dji.com/es/flame-wheel-arf/spec.html">DJI Flame Wheel 450</a>　原版参考，照片中机架版本待确认。</td></tr>
+<tr><td>2212 电机、9450 桨</td><td>各 4　/　243 g</td><td><a href="https://valuehobby.com/gforce-2212-920kv-regular.html">2212 样本</a> 47.8 g/只，<a href="https://www-v1.dji.com/cn/e310/spec.html">DJI 桨叶样本</a> 每副双叶桨 13 g。未套用 E310 动力数据。</td></tr>
+<tr><td>电调、桨保</td><td>各 4　/　212 g</td><td>按每臂电调 28 g、桨保 25 g 估算。电调额定值取决于实测电流。</td></tr>
+<tr><td>4S 4000 mAh</td><td>1　/　375 g</td><td><a href="https://gensace.de/collections/softcase-lipo-batteries/products/gens-ace-g-tech-soaring-4000mah-14-8v-30c-4s1p-lipo-battery-pack-with-ec5-plug">Gens ace 参考电池</a>　136 × 42 × 29.5。仅借用尺寸和重量，图中 XT60 为布局假设，样本插头为 EC5。</td></tr>
+<tr><td>Pixhawk 1</td><td>1　/　38 g</td><td><a href="https://ardupilot.org/copter/docs/common-pixhawk-overview.html">外形与端口</a>　·　<a href="https://ardupilot.org/copter/docs/common-powering-the-pixhawk.html">飞控电源模块</a>　·　<a href="https://ardupilot.org/copter/docs/connect-escs-and-motors.html">电机编号</a></td></tr>
+<tr><td>Jetson Nano B01</td><td>1　/　140 g</td><td>含散热器估算。<a href="https://jm.pl/gfx-base/s_1/orgs/18/JETSON%20NANO%20DEVELOPER%20KIT_%20B01.pdf">开发套件外形</a>　·　<a href="https://forums.developer.nvidia.com/t/power-supply-considerations-for-jetson-nano-developer-kit/71637">NVIDIA J25 与 J48 说明</a></td></tr>
+<tr><td>Livox MID-360</td><td>1　/　265 g</td><td><a href="https://www.livoxtech.com/cn/mid-360/specs">产品规格</a>　·　<a href="https://www.livoxtech.com/mid-360/downloads">官方模型与手册</a>　安装图和接线见手册第 7–9 页。</td></tr>
+<tr><td>RealSense D435i</td><td>1　/　72 g</td><td>重量暂估。<a href="https://www.realsenseai.com/products/depth-camera-d435i/">产品规格</a>　·　<a href="https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf#page=139">机械图 10-9</a>　约 90 × 25 × 25。</td></tr>
+<tr><td>光流与测距</td><td>各 1　/　18 g</td><td>组合暂估。<a href="https://anotc.com/wiki/匿名产品资料/匿名光流v4.0">匿名 V4 安装与接线</a>　·　<a href="https://en.benewake.com/uploadfiles/2024/04/20240426140025367.pdf">北醒 TFmini-S</a></td></tr>
+<tr><td>散热板、脚架、支架</td><td>1 套　/　323 g</td><td>铝板按几何约 118 g，脚架、其余托架和立柱暂计 130 + 75 g。</td></tr>
+<tr><td>供电、接收机及线束</td><td>1 套　/　160 g</td><td>含 PM、稳压模块、串口适配器、接头和固定件，按短线束估算。</td></tr>
+<tr style="background:#f0f5f7"><td>预计起飞总重</td><td><b>约 2,128 g</b></td><td>水平悬停时平均每轴需约 532 gf，仅表示静力平衡点。</td></tr></table>
+<h3>上机前需确认的三件事</h3>
+<p><b>1　动力和承载。</b>　称量满配实机。2212 只表示定子尺寸，必须核实 KV、厂家允许的 4S 桨径与电调能力。若无厂商依据，先暂停该组合。确认匹配后在有防护的推力台测拉力、电流、温升和压降。满配超出机架推荐范围时应先减载或重新选型。</p>
+<p><b>2　装配与供电。</b>　复测原板孔位、雷达散热、相机螺纹深度、下视净空、重心和线束固定。断电核查极性、共地、回灌和短路，再拆桨逐路限流上电，检查负载变化时飞控与计算机是否复位。</p>
+<p><b>3　观测与标定。</b>　确认雷达坐标朝向、相机俯角、光流方向及测距单位。离地静止和手动平移检查数据，重新标定相机、雷达和机体间的实际外参。</p>
+<div class="info small">已复核 STEP 导入、模型尺寸、静态桨盘间隙和相机视场采样。线束为走向示意，内部电路、连接器配合和紧固件螺纹已简化。未进行结构强度、热、动力、通信或实飞验收。</div>
+<footer>ENGINEERING ESTIMATE　 /　 NOT FLIGHT RELEASE<b>06　 /　 06</b></footer>
+</article></html>
