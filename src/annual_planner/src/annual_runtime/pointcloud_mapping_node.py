@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Integrate actual Gazebo calibrated depth images into a private 3D occupancy map."""
 import json
+import math
 import os
 import uuid
 from collections import deque
 import numpy as np
 import rclpy
-from aspire_interfaces.topics import camera_topic
+from aspire_interfaces.topics import camera_topic, view_execution
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data, QoSProfile, DurabilityPolicy
 from geometry_msgs.msg import PoseStamped
@@ -18,6 +19,7 @@ from annual_runtime.flight_session import FlightSessionFault
 from aspire_camera.depth_projection import project_depth_message, SENSOR_TRANSLATION
 from std_msgs.msg import Header, String
 from core.exploration.voxel_mapping import VoxelMap
+from .scan_sampling import ScanSampling
 from .map_evidence import bind_capture,close_capture,mapper_received,mapper_before,mapper_after
 
 
@@ -47,13 +49,20 @@ class PointCloudMapper(Node):
         self.flight_fault = FlightSessionFault(self.id)
         bounds = json.loads(self.declare_parameter('bounds', '[]').value)
         limits = json.loads(self.declare_parameter('safety_flight_limits', 'null').value)
-        self.map = VoxelMap(bounds, flight_limits=limits); self.belief = np.zeros(self.map.shape, np.float32); self.ego_cells = set(); self.poses = PoseHistory(); self.pending = deque(maxlen=8); self.sequence = 0; self.full_requested = False; self.last = -10.
+        self.map = VoxelMap(bounds, flight_limits=limits); self.belief = np.zeros(self.map.shape, np.float32); self.ego_cells = set(); self.poses = PoseHistory()
+        self.last_free = np.full(self.map.shape, -1.)
+        self.pending = deque(maxlen=32)
+        self.scan = ScanSampling(self.id, self.declare_parameter('scan_session', '').value)
+        self.latest_depth = self.last = -10.
+        self.sequence = 0
+        self.full_requested = False
         q = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub = self.create_publisher(String, f'/drone_{self.id}/observation', q)
         self.surface_pub = self.create_publisher(PointCloud2, f'/drone_{self.id}/surface_hits', 10)
         if self.publish_native_dds:
             self.native_pose_pub=self.create_publisher(PoseStamped,f'/baseline/sensor_{self.id}',20)
             self.native_cloud_pub=self.create_publisher(PointCloud2,f'/baseline/cloud_{self.id}',20)
+        self.create_subscription(String, view_execution(self.id), self.execution, q)
         self.create_subscription(String, f'/drone_{self.id}/flight_status', self.flight_status, 1)
         self.create_subscription(String, f'/drone_{self.id}/map_bootstrap', lambda m: setattr(self, 'full_requested', True), q)
         self.create_subscription(Odometry, f'/drone_{self.id}/estimated_odometry', self.odom, qos_profile_sensor_data)
@@ -93,27 +102,65 @@ class PointCloudMapper(Node):
         self.ego_cells.update(map(tuple, cells.tolist()))
         self.drain()
 
-    def cloud(self, m):
-        if self.flight_fault.reason: return
-        stamp = (m.header.stamp.sec + m.header.stamp.nanosec * 1e-9)
-        if stamp-self.last < .35:
+    def execution(self, m):
+        try:
+            packet = json.loads(m.data)
+        except ValueError:
             return
-        if self.map_timing:self.map_timing.event('depth_received',capture_ns=round(stamp*1e9),
-            sim_ns=self.get_clock().now().nanoseconds)
-        mapper_received(self,m)
-        self.pending.append(m)
+        self.scan.report(packet)
+
+    def cloud(self, m):
+        if self.flight_fault.reason:
+            return
+        stamp = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        if stamp <= self.latest_depth:
+            return
+        self.latest_depth = stamp
+        if stamp-self.last < .05-1e-9:
+            return
+        now = self.get_clock().now().nanoseconds
+        if len(self.pending) == self.pending.maxlen:
+            dropped, received, _ = self.pending.popleft()
+            if self.map_timing:
+                self.map_timing.event('depth_overflow', capture_ns=round(dropped*1e9),
+                                      sim_ns=now, queued_ns=now-received)
+            else:
+                self.get_logger().warning(f'Depth queue overflow capture={dropped:.9f} queued_ns={now-received}')
+        if self.map_timing:
+            self.map_timing.event('depth_received', capture_ns=round(stamp*1e9), sim_ns=now,
+                                  pending=len(self.pending)+1)
+        mapper_received(self, m)
+        self.pending.append((stamp, now, m))
         self.drain()
 
     def drain(self):
         while self.pending:
-            m = self.pending[0]
-            stamp = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+            stamp, _, m = self.pending[0]
             if not self.poses.passed(stamp):
-                return  # Wait for the right bracket; never use the last pose as extrapolation.
+                return  # Wait for the right bracket. Never extrapolate.
             self.pending.popleft()
+            if stamp-self.last < .05-1e-9:
+                continue
             pose = self.poses.at(stamp)
-            if pose is not None and stamp-self.last >= .35:
-                self.integrate(m, stamp, pose)
+            if self.map_timing:
+                self.map_timing.event('depth_interpolation', capture_ns=round(stamp*1e9), valid=pose is not None)
+            if pose is None:
+                continue
+            turn = self.scan.at(stamp)
+            due = stamp-self.last >= .35
+            if turn is not None:
+                rotation = pose[1].as_matrix()
+                yaw = math.atan2(rotation[1, 0], rotation[0, 0])
+                angle, lines = self.scan.candidate(turn, yaw)
+                due = due or turn != self.scan.integrated_turn or bool(lines)
+            if not due:
+                continue
+            self.integrate(m, stamp, pose)
+            if turn is not None and self.last == stamp:
+                self.scan.commit(turn, angle, lines)
+                if self.map_timing:
+                    self.map_timing.event('scan_sample', capture_ns=round(stamp*1e9), turn=turn,
+                                          angle=angle, crossed=lines, missed=max(0, len(lines)-1))
 
     def integrate(self, m, stamp, pose):
         timing=self.map_timing
@@ -135,7 +182,14 @@ class PointCloudMapper(Node):
         cells, values = self.map.integrate(origin, world, hits)
         ray_cell_count = len(cells)
         key, occupied = tuple(cells.T), values == 1
-        belief = np.clip(self.belief[key]+np.where(occupied, 1.2, -.45), -3., 3.).astype(self.belief.dtype)
+        # Angular samples can arrive faster than the previous map period.
+        # Retain every hit but count free evidence at most once per period
+        # per voxel. A first measured free ray still resolves an unknown cell.
+        previous = self.last_free[key]
+        free = ~occupied & (stamp-previous >= .35)
+        self.last_free[key] = np.where(free, stamp, previous)
+        update = np.where(occupied, 1.2, np.where(free, -.45, 0.))
+        belief = np.clip(self.belief[key]+update, -3., 3.).astype(self.belief.dtype)
         np.maximum(belief, 1.2, out=belief, where=occupied)
         self.belief[key] = belief
         values = (belief > .5).astype(np.int8)
@@ -190,7 +244,8 @@ class PointCloudMapper(Node):
                 packet['native_frame']=dict(origin=origin.tolist(),points=world_points.tolist())
         message=String(data=json.dumps(packet, separators=(',', ':')))
         if timing:timing.event('mapper_publish',capture_ns=round(stamp*1e9),
-            sim_ns=self.get_clock().now().nanoseconds,sequence=self.sequence)
+            sim_ns=self.get_clock().now().nanoseconds,sequence=self.sequence,
+            free_updates=int(free.sum()),free_deferred=int((~occupied & ~free).sum()))
         self.pub.publish(message)
         if self.surface_pub.get_subscription_count():
             header = Header(stamp=m.header.stamp, frame_id='map')

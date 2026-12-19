@@ -55,7 +55,8 @@ def test_real_ros_trigger_and_raw_mapper_capture_exactly_replay(tmp_path,monkeyp
         info.k=capture['k'].tolist();state=capture['mapper_before'];replay=VoxelMap(bounds);replay.state=state.copy();replay.shape=state.shape;replay.version=meta['mapper_version_before']
         packets=[]; surfaces=[]
         fake=N(id=0,session=meta['sensor_session'],calibration=info,map=replay,projection_stride=meta['projection_stride'],
-               belief=capture['belief_before'].copy(),ego_cells=set(map(tuple,capture['ego_cells_before'])),
+               belief=capture['belief_before'].copy(),last_free=capture['last_free_before'].copy(),
+               ego_cells=set(map(tuple,capture['ego_cells_before'])),
                full_requested=False,publish_native_frames=True,sequence=meta['sequence_before'],last=-10.,
                map_evidence=None,map_timing=None,publish_native_dds=False,
                surface_pub=N(get_subscription_count=lambda:1, publish=surfaces.append),

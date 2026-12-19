@@ -121,6 +121,7 @@ def test_observed_corridor_returns_identical_results_without_mutating_map():
 
 
 def test_receipt_metadata_is_bounded_and_interpolation_endpoints_are_preserved(tmp_path):
+    from collections import deque
     from annual_runtime.map_evidence import mapper_received,mapper_before
     from annual_runtime.pose_history import PoseHistory
     from core.exploration.voxel_mapping import VoxelMap
@@ -129,8 +130,8 @@ def test_receipt_metadata_is_bounded_and_interpolation_endpoints_are_preserved(t
     m=N(header=N(stamp=N(sec=1,nanosec=10000000),frame_id='depth'),encoding='32FC1',step=4,is_bigendian=False,width=1,height=1,data=np.array([2.],np.float32).tobytes())
     cal=N(header=m.header,width=1,height=1,k=[1.,0,0,0,1.,0,0,0,1.])
     vm=VoxelMap([[0,0,0],[6,6,4]])
-    node=N(map_evidence=ring,_map_evidence_received={},_map_evidence_receipt_ordinal=0,pending=[],get_clock=lambda:N(now=lambda:N(nanoseconds=1020000000)),poses=poses,
-        calibration=cal,projection_stride=4,session='test',sequence=0,map=vm,belief=np.zeros(vm.shape,np.float32),ego_cells=set())
+    node=N(map_evidence=ring,_map_evidence_received={},_map_evidence_receipt_ordinal=0,pending=deque(maxlen=8),get_clock=lambda:N(now=lambda:N(nanoseconds=1020000000)),poses=poses,
+        calibration=cal,projection_stride=4,session='test',sequence=0,map=vm,belief=np.zeros(vm.shape,np.float32),last_free=np.full(vm.shape,-1.),ego_cells=set())
     messages=[N() for _ in range(9)]
     for msg in messages:mapper_received(node,msg)
     assert len(node._map_evidence_received)==8 and id(messages[0]) not in node._map_evidence_received

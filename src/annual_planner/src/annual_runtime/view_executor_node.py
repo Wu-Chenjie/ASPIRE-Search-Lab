@@ -43,6 +43,7 @@ def wrap(x):
 class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
     def __init__(self):
         super().__init__('view_executor')
+        self.scan_session = self.declare_parameter('scan_session', '').value
         self.static_pair = self.declare_parameter('static_pair', False).value
         self.id = int(self.declare_parameter('drone_id', 0).value)
         bind_capture(self,'executor')
@@ -677,7 +678,7 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
         fresh_odometry = self._odometry_fresh(self.id, now)
         tracking_error=float(np.linalg.norm(self.positions.get(self.id,self.ref)-self.ref))
         valid = fresh_odometry and not self.flight_fault.reason and not self.safety_fault and self.safety_hold_valid
-        self.report_pub.publish(String(data=json.dumps(dict(drone=self.id,time=now,
+        self.report_pub.publish(String(data=json.dumps(dict(drone=self.id,time=now,scan_session=self.scan_session,
             ready=self.ready and valid, arrived=self.arrived and valid,
             safety_fault=self.safety_fault,safety_revision=self.safety_revision,stopping_reserve=self.stopping_reserve_status,
             static_cancel_ack=self.static_cancel_ack,

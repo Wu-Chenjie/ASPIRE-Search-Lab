@@ -40,7 +40,7 @@ def mapper_received(node,message):
         node._map_evidence_receipt_ordinal=ordinal
         records[id(message)]=dict(receipt_ordinal=ordinal,receipt_sim_ns=node.get_clock().now().nanoseconds,
             receipt_wall_ns=time.monotonic_ns(),pending_before=len(node.pending))
-        while len(records)>8:records.pop(next(iter(records)))
+        while len(records)>node.pending.maxlen:records.pop(next(iter(records)))
     except (KeyError,TypeError,ValueError):sink.write_errors+=1
 
 
@@ -65,6 +65,7 @@ def mapper_before(node,message,stamp,pose):
                     arrays=dict(raw_depth=np.frombuffer(bytes(message.data),np.uint8),k=np.asarray(cal.k),
                     estimated_position=np.asarray(position),estimated_quaternion=attitude.as_quat(),
                     mapper_before=node.map.state.copy(),belief_before=node.belief.copy(),
+                    last_free_before=node.last_free.copy(),
                     ego_cells_before=np.asarray(sorted(node.ego_cells),dtype=np.int64).reshape(-1,3),
                     pose_endpoint_stamps=np.asarray([e[0] for e in endpoints]),
                     pose_endpoint_positions=np.asarray([e[1] for e in endpoints]).reshape(-1,3),
