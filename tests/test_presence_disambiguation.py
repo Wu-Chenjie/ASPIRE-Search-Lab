@@ -200,3 +200,38 @@ def test_low_score_return_after_a_gap_requires_two_new_votes(gap, score, delayed
     put(t, 1860, [person(80)], view())
     assert track.visual_state == 'visually_confirmed'
     assert len([e for e in t.events if e['event'] == 'visual_confirmed']) == 1
+
+
+@pytest.mark.parametrize('x,y,isolated,wait', [
+    (0, 80, True, True), (280, 80, True, True),
+    (80, 0, True, True), (80, 160, True, True),
+    (80, 159, True, False), (80, 160, False, False),
+])
+def test_clipped_isolated_vote_waits_for_new_trusted_capture(x, y, isolated, wait):
+    from person_search.presence import PresenceConfig
+    t = PresenceTracker(PresenceConfig(min_frames=5, min_span_s=.8))
+    mask = np.zeros((240, 320), bool)
+    mask[y:y+80, x:x+40] = True
+
+    def hit(ms, score):
+        d = PersonMask((x, y, 40, 80), score, mask)
+        assert put(t, ms, [d], view()) == {0:1}
+
+    for ms in (1000, 1100, 1200, 1300 if isolated else 1400):
+        hit(ms, .8)
+    for ms in (1500, 1600, 1700):
+        hit(ms, .45)
+    hit(1800, .8)
+    track = t.at(1)
+    assert (track.visual_state == 'person_candidate') == wait
+    assert len(track.rgb_hits) == 5
+    # Moving off the edge on a weak frame cannot confirm an earlier vote.
+    mask[[0, -1], :] = False
+    mask[:, [0, -1]] = False
+    hit(1820, .55)
+    assert (track.visual_state == 'person_candidate') == wait
+    hit(1840, .7)
+    assert track.visual_state == 'visually_confirmed'
+    assert len(track.rgb_hits) == 6
+    assert track.confirmed_capture_s == pytest.approx(1.84 if wait else 1.8)
+    assert sum(e['event']=='visual_confirmed' for e in t.events) == 1

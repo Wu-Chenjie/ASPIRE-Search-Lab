@@ -590,7 +590,16 @@ class PresenceTracker:
             if t.rgb_hits:
                 span=t.rgb_hits[-1]-t.rgb_hits[0]
                 if (t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames
-                        and span+1e-9>=self.visual.min_span_s and t.rgb_hits[-2]>=t.low_score_return_s):
+                        and t.rgb_hits[-1]==capture and span+1e-9>=self.visual.min_span_s
+                        and t.rgb_hits[-2]>=t.low_score_return_s):
+                    # A single clipped detection should not contribute more than
+                    # half the support span. Keep the vote for a later RGB hit.
+                    support=masks[raw_index]
+                    if support is not None and capture-t.rgb_hits[-2] > span/2+1e-9:
+                        mask=support[0]
+                        if mask[0].any() or mask[-1].any() or mask[:,0].any() or mask[:,-1].any():
+                            t.visual_reason='isolated_border_vote'
+                            continue
                     t.visual_state='visually_confirmed';t.visual_reason='continuous_trusted_rgb';t.confirmed_capture_s=capture;t.confirmed_processing_s=processing_s
                     self.event(t,'visual_confirmed',capture,processing_s,algorithm_judgement=True,identity_scope='short_time_image_association',rgb_frames=len(t.rgb_hits),rgb_span_s=span)
             elif t.visual_state!='visually_confirmed':t.visual_reason='rgb_confidence_below_gate'
