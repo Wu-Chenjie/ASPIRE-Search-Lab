@@ -146,6 +146,8 @@ class RegistryEvidence:
                                ix=xyz[0],iy=xyz[1],iz=xyz[2],identity_radius_m=radius)
             if p:
                 row.update(px=p['xyz'][0],py=p['xyz'][1],pz=p['xyz'][2],radius_m=p['radius_m'])
+                if 'static_rank_m' in p['quality']:
+                    row['static_rank_m']=p['quality']['static_rank_m']
             if bearing:
                 o=bearing['origin'];d=bearing['direction']
                 row.update(ox=o[0],oy=o[1],oz=o[2],dx=d[0],dy=d[1],dz=d[2],

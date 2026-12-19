@@ -31,6 +31,7 @@ struct TargetObservation {
  int support=0;double support_first=0,hfov=.637;std::string support_policy="legacy_rgb";
  std::string clock_domain="mission",map_epoch,alignment_id,observation_id;
  bool alignment_verified=false; // internal only; never accepted from the wire
+ double static_rank=0; // Local static report only. Zero means no ranking measurement.
  bool has_surface_quality=false;int support_pixels=0;double valid_depth_fraction=0,component_fraction=0,depth_span_m=0,rgb_depth_skew_s=0;
  std::string calibration_id;
 };
@@ -57,7 +58,20 @@ struct TargetVisibility {
  TargetKey key;double capture=0,anchor_capture=0;TargetVec center{},extent{};
  std::string frame_version,state,reason,scope,model_id;
 };
+struct StaticSurfaceReport {
+ TargetVec point{};std::string observation_id;
+ double capture=0,radius=0,rank=0;int pixels=0;
+};
 struct TargetRecord {
+ StaticSurfaceReport report;
+ void observePosition(const TargetObservation&o,bool current){
+  if(!o.has_position)return;
+  has_anchor=true;anchor=o.position;anchor_radius=o.radius;anchor_time=o.capture;
+  if(!current||!o.static_rank)return;
+  if(!report.rank||o.static_rank<report.rank||
+     (o.static_rank==report.rank&&report.pixels&&o.has_surface_quality&&o.support_pixels>report.pixels))
+   report={o.position,o.observation_id,o.capture,o.radius,o.static_rank,o.has_surface_quality?o.support_pixels:0};
+ }
  std::set<std::uint64_t> exclusions;TargetObservation latest,material_reference;std::uint64_t revision=0;double first=0,last=0;
  bool confirmed=false,has_anchor=false;TargetVec anchor{};double anchor_time=0,anchor_radius=.15;
  std::string identity="unresolved",association_reason="no_qualified_position";
@@ -132,6 +146,8 @@ public:
   if(o.identity_input=="pending"&&(o.has_identity_surface||o.has_position))return false;
   if(o.has_identity_surface&&(!targetFinite(o.identity_surface)||!std::isfinite(o.identity_radius)||
     o.identity_radius<.05||o.identity_radius>.4))return false;
+  if(o.static_rank!=0&&(!std::isfinite(o.static_rank)||o.static_rank<0||!o.has_position||
+     o.observation_id.empty()||o.rgb_depth_skew_s!=0||o.key.robot!=self))return false;
   if(o.has_bearing&&(!targetFinite(o.origin)||!targetFinite(o.direction)||
     std::abs(targetDistance(o.direction,{0,0,0})-1)>1e-5||!std::isfinite(o.half_angle)||
     o.half_angle<.01||o.half_angle>1.5))return false;
@@ -265,7 +281,7 @@ private:
    if(!current&&!supportedRobotDomain(o.key.robot)){out.reason="unsupported_robot_domain";return out;}
    TargetRecord r;r.exclusions.insert(o.exclusions.begin(),o.exclusions.end());r.first=o.first;r.last=o.capture;r.latest=o;r.material_reference=o;
    r.confirmed=o.visual=="visually_confirmed";r.revision=peer?o.revision:1;
-   if(o.has_position){r.has_anchor=true;r.anchor=o.position;r.anchor_radius=o.radius;r.anchor_time=o.capture;}
+   r.observePosition(o,current&&!peer);
    if(current)r.history.push_back(o);records.emplace(o.key,r);if(current)active_sources.insert(o.key);
    if(!o.observation_id.empty())observation_origins[o.observation_id]={o.key,source_capture};
    ++evidence_epoch;out.accepted=out.material=true;
@@ -299,11 +315,13 @@ private:
   out.material=material(r,o)||exclusions!=r.exclusions;r.exclusions=std::move(exclusions);
   if(out.material||peer)r.material_reference=o;
   if(realigned){r.first=o.first;r.history.clear();}
-  if(realigned||o.frame!=r.latest.frame||o.frame_version!=r.latest.frame_version||o.clock_domain!=r.latest.clock_domain)r.has_anchor=false;
+  if(realigned||o.frame!=r.latest.frame||o.frame_version!=r.latest.frame_version||o.clock_domain!=r.latest.clock_domain){
+   r.has_anchor=false;r.report={};
+  }
   r.latest=o;r.last=o.capture;r.confirmed|=o.visual=="visually_confirmed";
   if(r.confirmed)r.latest.visual="visually_confirmed";
   if(peer)r.revision=o.revision;else if(out.material)++r.revision;
-  if(o.has_position){r.has_anchor=true;r.anchor=o.position;r.anchor_radius=o.radius;r.anchor_time=o.capture;}
+  r.observePosition(o,current&&!peer);
   if(current){
    active_sources.insert(o.key);
    if(!r.history.empty()&&r.history.back().capture==o.capture)r.history.back()=o;else r.history.push_back(o);if(r.history.size()>32)r.history.erase(r.history.begin());

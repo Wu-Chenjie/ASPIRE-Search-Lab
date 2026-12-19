@@ -30,7 +30,7 @@ inline TargetObservation readTargetObservation(const TargetTree&t){
   "frame_version","map_epoch","clock_domain","observation_id","shared_aligned","visual_state","localization_state","has_position","has_bearing",
   "identity_input_state","identity_input_deadline_s","identity_surface_policy","ix","iy","iz","identity_radius_m",
   "surface_quality_policy","support_pixels","valid_depth_fraction","component_fraction","depth_span_m","rgb_depth_skew_s","calibration_id","covariance_calibrated",
-  "px","py","pz","radius_m","ox","oy","oz","dx","dy","dz","half_angle_rad","confidence",
+  "px","py","pz","radius_m","static_rank_m","ox","oy","oz","dx","dy","dz","half_angle_rad","confidence",
   "support_captures","support_first_s","support_policy","camera_half_fov_rad","sync_for","sync_request","sync_more","sync_after"
  };
  std::set<std::string> names;
@@ -68,6 +68,10 @@ inline TargetObservation readTargetObservation(const TargetTree&t){
   if(*identity_policy!="registered_surface_anchor_v1")throw std::runtime_error("unsupported_identity_surface_policy");
   o.has_identity_surface=true;o.identity_surface=targetReadVec(t,"i");o.identity_radius=t.get<double>("identity_radius_m");
  }else if(identity_fields)throw std::runtime_error("identity_surface_policy_required");
+ if(t.count("static_rank_m")){
+  o.static_rank=t.get<double>("static_rank_m");
+  if(!(o.static_rank>0))throw std::runtime_error("invalid_static_rank");
+ }
  if(o.has_position){o.position=targetReadVec(t,"p");o.radius=t.get<double>("radius_m");}
  if(o.has_bearing){
   o.origin=targetReadVec(t,"o");o.direction=targetReadVec(t,"d");
@@ -251,6 +255,16 @@ inline std::string targetRegistryJSON(const TargetRegistry&r,double now,std::siz
    <<",\"has_historical_anchor\":"<<(kv.second.has_anchor?"true":"false");
   if(kv.second.has_anchor)s<<",\"historical_anchor\":{\"xyz\":"<<targetVector(kv.second.anchor)
     <<",\"capture_time_s\":"<<targetNumber(kv.second.anchor_time)<<",\"radius_m\":"<<targetNumber(kv.second.anchor_radius)<<"}";
+  const auto&report=kv.second.report;
+  if(report.rank){
+   s<<",\"static_report\":{\"xyz\":"<<targetVector(report.point)
+    <<",\"observation_id\":"<<reviewJsonString(report.observation_id)
+    <<",\"capture_time_s\":"<<targetNumber(report.capture)<<",\"radius_m\":"<<targetNumber(report.radius)
+    <<",\"rank_m\":"<<targetNumber(report.rank)<<",\"frame\":"<<reviewJsonString(current.frame)
+    <<",\"frame_version\":"<<reviewJsonString(current.frame_version)<<",\"clock_domain\":"<<reviewJsonString(current.clock_domain);
+   if(report.pixels)s<<",\"support_pixels\":"<<report.pixels;
+   s<<"}";
+  }
   s<<",\"region_visibility\":{\"state\":"<<reviewJsonString(kv.second.visibility)
    <<",\"capture_s\":"<<targetNumber(kv.second.visibility_capture)<<",\"visible_region_misses\":"<<kv.second.visible_region_misses
    <<",\"scope\":\"visible_surface_region_not_whole_person_absence\"}}";}

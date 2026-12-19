@@ -39,6 +39,7 @@ class PX4Bridge(Node):
     def __init__(self):
         super().__init__('px4_bridge')
         self.id = int(self.declare_parameter('drone_id', 0).value)
+        self.static_pair = self.declare_parameter('static_pair', False).value
         self.control_timing = ControlTiming(self.declare_parameter('control_timing_dir', '').value, self.id, 'bridge')
         self.heartbeat_diagnostics = HeartbeatDiagnostics(self.control_timing)
         self.reference_stamp = -np.inf
@@ -280,6 +281,15 @@ class PX4Bridge(Node):
         # ROS Odometry twist is expressed in child_frame_id (body FLU).
         body_velocity = matched[1].inv().apply(ENU_NED @ velocity)
         odom.twist.twist.linear.x, odom.twist.twist.linear.y, odom.twist.twist.linear.z = map(float, body_velocity)
+        if self.static_pair:
+            # PX4 eph² and tilt_var are two-axis sums. Both pairs are symmetric
+            # under NED to ENU. Leave unknown covariance at zero.
+            values = (message.eph, message.epv, message.tilt_var, message.heading_var)
+            if all(math.isfinite(v) and v > 0 for v in values):
+                horizontal = message.eph**2 / 2
+                tilt = message.tilt_var / 2
+                for i, var in enumerate((horizontal, horizontal, message.epv**2, tilt, tilt, message.heading_var)):
+                    odom.pose.covariance[i*7] = var
         self.odom_pub.publish(odom)
         record(self, 'odometry_sent', lambda: dict(local_record(self, message), odometry=odometry_record(self, odom), attitude_quaternion=sample_attitude))
 

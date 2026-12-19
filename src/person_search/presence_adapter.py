@@ -265,8 +265,10 @@ def process_presence(node,queues,history,*,selected=None):
                 node.timing(geo_ns,'surface_start')
                 kept=[detections[i] for i in indices]
                 if node.registry_mode:
-                    from .surface import localize_surfaces
+                    from .surface import localize_surfaces, rank_static_surfaces
                     kept_rows,supports=localize_surfaces(kept,data,intrinsics,transform,registration_quality=registration_quality)
+                    if kept_rows and 'pose_variance' in queues:
+                        rank_static_surfaces(kept_rows,history,queues['pose_variance'],geo_ns)
                 else:kept_rows,_=localize_masks(kept,data,intrinsics,transform)
                 # Keep the detector indices used by the tracks and evidence files.
                 rows=[None]*len(detections)

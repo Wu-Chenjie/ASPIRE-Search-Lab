@@ -11,6 +11,10 @@
 | B → A | /search/bearing_evidence，std_msgs/Float64MultiArray | 方位引导使用已有 v1 定长 17 项数值布局，包含采集时间、原点、方向、角范围及支持帧数。Python 编码位于 aspire_interfaces/bearing.py。 |
 | A → B | /drone_0/view_execution，std_msgs/String 中的 JSON | 执行节点报告活动任务、实际到达及观测证据；B 以捕获时间判断是否为到达后的新证据。历史复查模式另用 /search/review_goal、/search/review_status 和 /search/review_cancel。 |
 
+静态配对任务中，A 在 `/drone_0/estimated_odometry` 的 `pose.covariance` 对角传递当前样本的 ENU 位置与小角度方差估计。水平和倾斜的两轴分别均分 PX4 给出的两轴方差和，交叉项未估计。缺少有效方差时保留全零，B 按未知处理。B 仅对同戳配准、已通过原可靠性门的观测附加 `static_rank_m`，按原位姿插值区间取两端方差。它只用于比较同来源报告点，可以大于 0.40 m。缺项不产生新报告点。
+
+A 的 `source_records` 可带 `static_report`，完整保留 `observation_id`、`capture_time_s`、`xyz`、原 `radius_m`、`rank_m`、有记录时的 `support_pixels`、坐标版本和时钟域。它是该来源的历史表面测量。是否确认为人仍看视觉状态，身份、可见性和控制只读现行位置、锚点及原半径。接口回归见 `tests/test_static_report.py` 与 `tests/test_px4_bridge.py`。
+
 B 在 `/search/semantic_candidates` 中随每个采集时间戳发布 `received_wall_s`（节点接收该 RGB 帧时的单调墙钟秒数）和 `first_semantic_latency_wall_s`（接收到首次发布语义的墙钟耗时）。同一帧补发深度或状态时保留首发值。吞吐诊断中的 `rgb_ingest_dropped_total` 只计开始处理前因队列满而被挤出的 RGB 帧。
 
 B 在 `/search/person_masks`（`std_msgs/msg/String`，reliable，深度 10）上为分割节点接受的每张新图发布一次 JSON。消息含 `schema_version=1`、原始 RGB 的 `stamp_ns`、光学坐标系 `frame_id`、`width`、`height` 和 `instances`。每个实例有帧内唯一的 `instance_id`、置信度 `confidence`、局部跟踪编号 `track_id`（仅 registry / decoupled 有值），以及 `mask_png_base64`。Base64 解码后是原 RGB 尺寸的单通道 8 位 PNG，前景为 255，背景为 0。不同实例可以重叠。无人员时发布空数组，深度补发和跟踪定时器均不重发掩膜。

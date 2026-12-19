@@ -143,6 +143,8 @@ def main():
             if not self.has_parameter('use_sim_time'):self.declare_parameter('use_sim_time',True)
             self.queues={k:{} for k in ('rgb','depth','ri','di')};self.buffer=Buffer();self.listener=TransformListener(self.buffer,self)
             self.rgb_receipts={};self.last_semantic_receipt=(None, None);self.rgb_received_total=0;self.rgb_consumed_total=0;self.process_calls=0;self.latest_rgb_received_ns=-1;self.last_rgb_consumed_ns=-1;self.callback_started_wall=None;self.callback_started_ns=None;self.previous_callback_wall_gap=None;self.previous_callback_sim_gap=None;self.last_callback_wall_s=None;self.input_lock=threading.RLock()
+            if self.declare_parameter('static_pair',False).value:
+                self.queues['pose_variance']={}
             self.require_pose=self.declare_parameter('require_estimated_pose',False).value;self.pose_history=PoseHistory()
             if self.require_pose:
                 from rclpy.qos import QoSProfile,ReliabilityPolicy
@@ -325,7 +327,13 @@ def main():
         def odom(self,m):
             p=m.pose.pose.position;q=m.pose.pose.orientation
             with self.input_lock:
-                self.pose_history.add(stamp_ns(m.header)*1e-9,[p.x,p.y,p.z],[q.x,q.y,q.z,q.w])
+                ns=stamp_ns(m.header)
+                added=self.pose_history.add(ns*1e-9,[p.x,p.y,p.z],[q.x,q.y,q.z,q.w])
+                variances=self.queues.get('pose_variance')
+                if added and variances is not None:
+                    if len(variances)==self.pose_history.samples.maxlen:
+                        del variances[next(iter(variances))]
+                    variances[ns]=np.asarray(m.pose.covariance[::7],float)
                 wake = self.decoupled and self.latest_rgb_received_ns > self.last_ns
             if wake:self.input_event.set()
         def receive(self,k,m):

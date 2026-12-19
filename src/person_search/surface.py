@@ -138,6 +138,30 @@ def has_surface_measurement(row):
     return row is not None and row.get('localization_state') == 'localized_surface' and row.get('quality', {}).get('valid')
 
 
+def rank_static_surfaces(rows, history, variances, ns):
+    """Compare reliable captures offline or in static reports only, never for identity."""
+    stamp=ns*1e-9
+    pose=history.at(stamp)
+    if pose is None:return
+    body,_,(lo,hi)=pose
+    left=variances.get(round(lo*1e9))
+    right=variances.get(round(hi*1e9))
+    if left is None or right is None:return
+    if not all(np.isfinite(v).all() and (v>0).all() for v in (left,right)):return
+    var=left if lo==hi else left+(right-left)*((stamp-lo)/(hi-lo))
+    for row in rows:
+        if not has_surface_measurement(row):continue
+        q=row['quality']
+        if q['registration'].get('skew_s',0.)!=0.:continue
+        # Small-angle displacement about the body origin. The single capture
+        # already includes the common position floor. Add only its excess.
+        x,y,z=np.asarray(row['xyz'])-body
+        J=np.array([[0,-z,y],[z,0,-x],[-y,x,0]])
+        extra=np.maximum(0.,var[:3]-np.diag(q['common_covariance_m2']))
+        cov=np.asarray(q['covariance_m2'])+np.diag(extra)+(J*var[3:])@J.T
+        q['static_rank_m']=3.*float(np.sqrt(np.linalg.eigvalsh(cov)[-1]))
+
+
 class SurfaceFusion:
     """The window qualifies the latest measured surface and bounds its scatter."""
     def __init__(self):

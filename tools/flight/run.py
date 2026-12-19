@@ -627,6 +627,7 @@ def main():
                 start('person_search', [
                     sys.executable, '-m', 'person_search.node', '--ros-args',
                     '-p', 'use_sim_time:=true', '-p', 'require_estimated_pose:=true',
+                    '-p', 'static_pair:='+str(bool(cfg.get('static_pair'))).lower(),
                     '-p', 'active_review:='+str(a.active_review).lower(),
                     '-p', 'active_confirmation:='+str(a.active_confirmation).lower(),
                     *(['-p', 'confirmation_mode:='+a.confirmation_mode] if a.confirmation_mode else []),

@@ -338,3 +338,21 @@ def test_reordered_vehicle_status_cannot_fake_disarm_transition(bridge):
     node.vehicle_status(VehicleStatus(timestamp=10_000_010,arming_state=VehicleStatus.ARMING_STATE_ARMED))
     node.vehicle_status(VehicleStatus(timestamp=10_000_009,arming_state=VehicleStatus.ARMING_STATE_DISARMED))
     assert not node.failsafe_latched and node.status.arming_state==VehicleStatus.ARMING_STATE_ARMED
+
+
+def test_static_pose_uncertainty_uses_measured_axes_and_keeps_unknown_unset(bridge):
+    node,m=bridge
+    assert not any(node.odom_pub.messages[-1].pose.covariance)
+    node.static_pair=True
+    m.eph=.2;m.epv=.15;m.tilt_var=.004;m.heading_var=.009
+    for stamp in (10_000_002,10_000_004):
+        next_attitude(node,stamp)
+        m.timestamp_sample=stamp
+        node.local_position(m)
+        odom=node.odom_pub.messages[-1]
+        assert odom.header.stamp.nanosec==(stamp-10_000_000)*1000
+        cov=np.asarray(odom.pose.covariance).reshape(6,6)
+        if np.isfinite(m.heading_var):
+            np.testing.assert_allclose(cov,np.diag([.02,.02,.0225,.002,.002,.009]),rtol=1e-6)
+        else:assert not cov.any()
+        m.heading_var=float('nan')
