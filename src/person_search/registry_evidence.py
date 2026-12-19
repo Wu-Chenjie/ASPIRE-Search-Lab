@@ -75,7 +75,9 @@ class RegistryEvidence:
                     xyz = np.asarray(row['xyz'], float)
                     if radius is not None and xyz.shape == (3,) and np.isfinite(xyz).all():
                         source.identity_surface = (xyz.tolist(), radius)
-            self._mirror(tracker.at(ident), source, processing)
+            track = tracker.at(ident)
+            track.pending_geometry_ns = ns if state == 'pending' else -1
+            self._mirror(track, source, processing)
 
     def _mirror(self, track, source, now):
         fusion = source.fusion

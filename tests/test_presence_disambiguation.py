@@ -1,0 +1,183 @@
+"""Multi-match regressions, using only masks, measured depth and estimated poses."""
+from test_presence_motion import view
+import numpy as np
+import pytest
+
+from person_search.presence import PresenceTracker, rotation_projection, projected_mask, rotated_box
+from person_search.segmentation import PersonMask
+
+
+def person(x, confidence=.8, *, trim=0):
+    mask = np.zeros((240, 320), bool)
+    mask[80:160, x+trim:x+40] = True
+    return PersonMask((x, 80, 40, 80), confidence, mask)
+
+
+def put(t, ms, ds, pose, depth=None):
+    t.observe_rgb(ds, ms*1_000_000, 320, 240, ms*.001+.01, view=pose, registered_depth=depth)
+    return {r['raw_index']:r['track_id'] for r in t.frames[ms*1_000_000]}
+
+
+def test_rotation_resolves_lost_competitors_only_since_previous_hit():
+    for delta, expected in [(100, 3), (101, 4)]:
+        t = PresenceTracker()
+        a, b = view(), view(.055)
+        put(t, 1000, [person(60), person(88)], a)
+        main = person(74)
+        assert put(t, 1040, [main], a) == {0:3}
+        mask = projected_mask(main.mask, rotation_projection(a,b))
+        new = PersonMask(rotated_box(main.box,a,b), .8, mask)
+        assert np.count_nonzero(mask & main.mask)/np.count_nonzero(mask | main.mask) < .7
+        assert put(t, 1040+delta, [new], b) == {0:expected}
+        assert t.at(3).captures == (2 if delta==100 else 1)
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_lower_confidence_primary_locks_before_side_residual(reverse):
+    t = PresenceTracker()
+    put(t, 1000, [person(40), person(80)], view())
+    main, side = person(40, .71), person(60, .96, trim=10)
+    ds = [side, main] if reverse else [main, side]
+    ids = put(t, 1050, ds, view())
+    assert ids == ({0:2, 1:1} if reverse else {0:1, 1:2})
+    assert [len(t.at(i).rgb_hits) for i in (1,2)] == [2,2]
+
+
+@pytest.mark.parametrize('case', ['side_overlap', 'missing_projection', 'depth_conflict'])
+def test_never_resolve_competing_detections_without_clear_projected_advantage(case):
+    t = PresenceTracker()
+    depth = np.full((240,320), 3.)
+    put(t, 1000, [person(40)], view(), depth)
+    side = person(60, .95, trim=0 if case=='side_overlap' else 10)
+    target_view = None if case=='missing_projection' else view()
+    # A missing pose on both sides still allows ordinary image candidates.
+    if case=='missing_projection':
+        t = PresenceTracker()
+        put(t, 1000, [person(40)], None)
+    ids = put(t, 1060, [person(40), side], target_view, depth+2 if case=='depth_conflict' else depth)
+    assert set(ids.values()) == {2,3}
+    assert t.at(1).captures == 1
+
+
+def test_two_active_sources_and_prior_cooccurrence_block_suppression():
+    for lost in (False, True):
+        t = PresenceTracker()
+        put(t, 1000, [person(40), person(60)], view())
+        if lost:
+            assert put(t, 1030, [person(33)], view()) == {0:1}
+        assert put(t, 1060, [person(39)], view()) == {0:3}
+        assert t.at(2).captures == 1
+
+
+@pytest.mark.parametrize('shift', [20, -20])
+def test_partial_mask_recovery_cannot_complete_old_votes(shift):
+    t = PresenceTracker()
+    for ms in (1000,1200,1400):
+        put(t, ms, [person(80)], view())
+    put(t, 1500, [], view())
+    put(t, 1700, [person(80+shift)], view())
+    track = t.at(t.frames[1_700_000_000][0]['track_id'])
+    assert track.visual_state == 'person_candidate'
+    assert len(track.rgb_hits) == len(track.nav_hits) == 1
+    for ms in (1900,2100,2300):
+        put(t, ms, [person(80+shift)], view())
+    assert track.visual_state == 'visually_confirmed'
+
+
+def test_recovery_with_majority_support_keeps_valid_votes():
+    t = PresenceTracker()
+    for ms in (1000,1200,1400):
+        put(t, ms, [person(80)], view())
+    put(t, 1500, [], view())
+    assert put(t, 1700, [person(95)], view()) == {0:1}
+    assert t.at(1).visual_state == 'visually_confirmed'
+
+
+@pytest.mark.parametrize('gap,expected', [(100, 2), (101, 3)])
+def test_lost_singleton_needs_recent_uncontested_projection(gap, expected):
+    t = PresenceTracker()
+    put(t, 1000, [person(68, .35)], view())
+    put(t, 1050, [person(40)], view())
+    put(t, 1100, [], view())
+    assert put(t, 1050+gap, [person(54)], view()) == {0:expected}
+
+
+@pytest.mark.parametrize('case', ['clean', 'vote', 'depth', 'expired', 'missing_pose'])
+def test_lost_source_with_support_requires_isolation_and_consistent_geometry(case):
+    t = PresenceTracker()
+    old = .8 if case=='vote' else .35
+    pose = None if case=='missing_pose' else view()
+    depth = np.full((240, 320), 3.) if case=='depth' else None
+    put(t, 950, [person(68, old)], pose, depth)
+    for ms in (1000, 1200, 1400, 1590):
+        assert put(t, ms, [person(40)], pose, depth) == {0:2}
+    if case=='expired':
+        # Keep both candidates within the 1.5 s recovery window while the
+        # oldest vote of source 2 falls outside the 2 s confirmation window.
+        assert put(t, 1650, [person(68, old)], pose) == {0:1}
+    now = 3070 if case=='expired' else 1850
+    put(t, now-20, [], pose)
+    ids = put(t, now, [person(54)], pose, depth+2 if case=='depth' else None)
+    if case=='clean':
+        assert ids == {0:2}
+        # A disputed recovery cannot itself supply the confirming vote.
+        assert t.at(2).visual_state == 'person_candidate'
+        assert len(t.at(2).rgb_hits) == 4
+        assert put(t, now+20, [person(54, .5)], pose) == {0:2}
+        assert t.at(2).visual_state == 'person_candidate'
+        assert put(t, now+40, [person(54)], pose) == {0:2}
+        assert t.at(2).visual_state == 'visually_confirmed'
+    else:
+        assert ids == {0:3}
+        assert t.at(2).visual_state == 'person_candidate'
+
+
+def test_recovery_cannot_promote_a_small_contained_fragment():
+    t = PresenceTracker()
+    for ms in (1000, 1200, 1400):
+        put(t, ms, [person(40)], view())
+    put(t, 1500, [], view())
+    assert put(t, 1700, [person(40, trim=24)], view()) == {0:1}
+    assert len(t.at(1).rgb_hits) == 1
+    assert t.at(1).visual_state == 'person_candidate'
+
+
+def test_translation_by_itself_cannot_resolve_competing_lost_sources():
+    t = PresenceTracker()
+    put(t, 1000, [person(68, .35)], view())
+    put(t, 1050, [person(40)], view())
+    put(t, 1100, [], view())
+    translated = view()
+    translated['origin'][0] = .03
+    assert put(t, 1150, [person(54)], translated) == {0:3}
+
+
+def test_centred_recovery_requires_followup_and_does_not_infer_depth():
+    t = PresenceTracker()
+    def narrow(x):
+        mask = np.zeros((240,320),bool)
+        mask[90:150,x+14:x+26] = True
+        return PersonMask((x,80,40,80),.85,mask)
+    for ms in (1000, 1200, 1400):
+        put(t, ms, [narrow(80)], view())
+    put(t, 1500, [], view())
+    # Only a third of the thin mask overlaps without the 8 px residual.
+    assert put(t, 1700, [narrow(88)], view()) == {0:1}
+    assert t.at(1).visual_state == 'person_candidate'
+    assert len(t.at(1).rgb_hits) == 3 and len(t.at(1).nav_hits) == 1
+    assert t.at(1).position is None
+    assert put(t, 1720, [narrow(88)], view()) == {0:1}
+    assert t.at(1).visual_state == 'visually_confirmed'
+
+
+def test_centred_recheck_never_wraps_or_renormalizes_clipped_masks():
+    from person_search.presence import centered_mask_majority, mask_support
+    old = np.zeros((16,16),bool)
+    old[:,12:] = True
+    shifted = np.roll(old, 3, axis=1)
+    assert not centered_mask_majority(mask_support(old),mask_support(shifted),
+                                      (4,0,12,16),(7,0,12,16))
+    clipped = np.zeros_like(old)
+    clipped[:,15] = True
+    assert not centered_mask_majority(mask_support(old),mask_support(clipped),
+                                      (4,0,12,16),(7,0,12,16))

@@ -238,6 +238,8 @@ def process_presence(node,queues,history,*,selected=None):
                         node.registry_evidence.capture(tracker,ns,None,processing)
                         publish_registry_observations(node,ns,processing)
                 if tracker.last_rgb_ns>previous_rgb:
+                    if node.evidence_dir:
+                        node.record_evidence(dict(kind='visual_slots',**tracker.last_slots))
                     node.rgb_consumed_total+=1;node.last_rgb_consumed_ns=tracker.last_rgb_ns
                     node.publish_person_masks(ns, rgb, detections,
                         ((row['raw_index'], row['track_id']) for row in tracker.frames[ns]))

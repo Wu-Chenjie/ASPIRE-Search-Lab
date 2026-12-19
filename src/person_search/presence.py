@@ -233,6 +233,48 @@ class PresenceTrack:
     class_id:int=0
     association_mask:object=None
     paired_association:object=None
+    overlap_support:object=None
+    pending_geometry_ns:int=-1
+    review_exposed:bool=False
+
+
+# Cross-frame continuation thresholds are independent of same-frame NMS.
+CONTINUATION_BOX_IOU = .60
+CONTINUATION_MASK_IOU = .70
+SIDE_MASK_IOU = .30
+
+
+@dataclass(frozen=True)
+class AssociationEdge:
+    box_iou: float
+    mask_iou: float | None
+    prior_fraction: float | None
+    current_fraction: float | None
+    projected: bool
+
+    def reciprocal_majority(self):
+        return self.mask_iou is not None and min(self.prior_fraction, self.current_fraction) > .5
+
+    def strong(self):
+        return (self.projected and self.box_iou >= CONTINUATION_BOX_IOU
+                and self.mask_iou is not None and self.mask_iou >= CONTINUATION_MASK_IOU)
+
+
+def centered_mask_majority(projected, current, predicted_box, box):
+    """Recheck a unique recovery after removing the observed box-centre shift."""
+    (prior, prior_area), (mask, area) = projected, current
+    x,y,w,h = predicted_box
+    u,v,a,b = box
+    dx = round(float(u + a/2 - x - w/2))
+    dy = round(float(v + b/2 - y - h/2))
+    height,width = mask.shape
+    if abs(dx)>=width or abs(dy)>=height:
+        return False
+    # Crop the intersection only. Neither clipping nor wraparound can
+    # improve the denominator of either direction.
+    prev = prior[max(-dy,0):height-max(dy,0), max(-dx,0):width-max(dx,0)]
+    now = mask[max(dy,0):height-max(-dy,0), max(dx,0):width-max(-dx,0)]
+    return 2*np.count_nonzero(prev & now) > max(prior_area, area)
 
 
 class PresenceTracker:
@@ -242,6 +284,7 @@ class PresenceTracker:
         self.tracks=[];self._by_id={};self.confirmed_history={};self.next_id=1
         self.last_rgb_ns=-1;self.last_bearing_ns=-1;self.frames=OrderedDict();self.events=[]
         self.raw_candidates=0;self.frame_candidates=0;self.suppressed_duplicates=0;self.last_suppressed=0
+        self.last_slots=None
     def event(self,t,kind,capture_s,processing_s,**details):
         self.events.append(dict(event=kind,track_id=t.id,capture_time_s=capture_s,processing_time_s=processing_s,
                                visual_state=t.visual_state,localization_state=t.localization_state,**details))
@@ -249,6 +292,9 @@ class PresenceTracker:
     def retire(self,now):
         """Drop expired working state; keep compact confirmed facts separately."""
         retired={t.id for t in self.tracks if now>t.last_capture_s+self.visual.retire_age_s}
+        self._retire(retired,now,'age')
+
+    def _retire(self,retired,now,reason):
         if not retired:return
         for t in self.tracks:
             if t.id not in retired:continue
@@ -256,17 +302,137 @@ class PresenceTracker:
             t.lifecycle_state='archived';t.rgb_hits=[];t.nav_hits=[]
             if t.visual_state=='visually_confirmed':self.confirmed_history[t.id]=self.report_track(t,now)
             del self._by_id[t.id]
-            self.event(t,'source_retired',t.last_capture_s,now,confirmed_fact_retained=t.visual_state=='visually_confirmed')
+            self.event(t,'source_retired',t.last_capture_s,now,reason=reason,
+                       confirmed_fact_retained=t.visual_state=='visually_confirmed')
         self.tracks=[t for t in self.tracks if t.id not in retired]
         # Late geometry must never resolve a retired/reused list index.
         for ns in list(self.frames):
             self.frames[ns]=[a for a in self.frames[ns] if a['track_id'] not in retired]
+
+    def _slot_candidates(self,stamp_ns):
+        v=self.visual
+        window=max(v.lost_age_s,v.association_gap_s,v.max_gap_s,v.max_capture_age_s,
+                   v.active_age_s,self.navigation.max_gap_s,self.localization.max_gap_s,
+                   self.localization.max_age_s)
+        eligible=[]
+        slots=[]
+        for t in self.tracks:
+            if t.visual_state=='visually_confirmed':hold='confirmed'
+            elif t.lifecycle_state!='lost':hold='active'
+            elif stamp_ns-t.last_capture_ns<=window*1e9:hold='within_window'
+            elif t.pending_geometry_ns>=0:hold='pending_geometry'
+            elif t.review_exposed:hold='possible_review'
+            else:
+                hold=None
+                eligible.append((t.last_capture_ns,t.id))
+            slots.append((t.id,t.lifecycle_state,t.last_capture_ns,hold))
+        self.last_slots=dict(stamp_ns=stamp_ns,before=len(slots),slots=slots,
+                             eligible=len(eligible),reclaimed=[],dropped=[])
+        return eligible
+
+    def _legacy_image_match(self, edge):
+        # Preserve the original degree-one image-only / mixed-view rule.
+        # An unprojected edge cannot resolve competing detections.
+        return (not edge.projected and edge.box_iou>=self.visual.duplicate_iou
+                and edge.mask_iou is not None and edge.mask_iou>=self.visual.duplicate_mask_iou)
+
+    def _depth_conflict(self, track, mask, current):
+        if current is None or track.overlap_support is None:
+            return False
+        calibration, points = track.overlap_support
+        depth, view = current
+        return (calibration != view.get('calibration_id') or
+                (points is not None and not depth_support_matches(points, mask, depth, view)))
+
+    def _seen_together(self, ident, others):
+        for rows in self.frames.values():
+            if len(rows)>1 and any(a['track_id']==ident for a in rows):
+                if any(a['track_id'] in others for a in rows):
+                    return True
+        return False
+
+    def _recent_candidate(self, candidates, previous_ns, stamp_ns):
+        # Competing sources last seen together have no temporal preference.
+        latest = max(self.at(k).last_capture_ns for k in candidates)
+        recent = [k for k in candidates if self.at(k).last_capture_ns == latest]
+        if len(recent) != 1:
+            return None
+        if latest == previous_ns:
+            return recent[0]
+        # All candidates are lost. A single sustained source may survive
+        # a longer interruption only without a competing supported mask.
+        capture = stamp_ns * 1e-9
+        votes = {k:sum(capture <= t + self.visual.max_gap_s for t in self.at(k).rgb_hits)
+                 for k in candidates}
+        sustained = [k for k, n in votes.items() if n >= self.visual.min_frames]
+        if sustained:
+            return sustained[0] if sum(n > 0 for n in votes.values()) == 1 else None
+        return recent[0] if stamp_ns-latest <= 100_000_000 else None
+
+    def _rotation_dominant(self, previous, current):
+        # Compare translation to the rotational chord at the 0.25 m
+        # near limit of person_depth_pixels. No object range is inferred.
+        chord = np.linalg.norm(current['rotation'] - previous['rotation']) / np.sqrt(2.)
+        return np.linalg.norm(current['origin'] - previous['origin']) <= .25 * chord
+
+    def _assign(self, detections, tracks, previous_ns, stamp_ns, depth, masks, view):
+        """Lock uncontested continuations, then recompute both residual degrees."""
+        locked = {}
+        for i, candidates in detections.items():
+            if len(candidates)==1:
+                k = next(iter(candidates))
+                if len(tracks[k])==1:
+                    locked[i]=k
+                    continue
+            if stamp_ns-previous_ns>100_000_000:
+                continue
+            k = self._recent_candidate(candidates, previous_ns, stamp_ns)
+            if k is None:
+                continue
+            track = self.at(k)
+            others = candidates.keys()-{k}
+            edge = candidates[k]
+            if (edge.projected and (track.last_capture_ns != previous_ns or not edge.strong())
+                    and not self._rotation_dominant(track.association_view, view)):
+                continue
+            # A competing detection still requires the original strong
+            # projection and side-mask veto. Reciprocal support is only
+            # available when this source has one possible detection.
+            if not edge.strong():
+                if len(tracks[k]) != 1:
+                    continue
+                if edge.projected:
+                    if not edge.reciprocal_majority():
+                        continue
+                elif track.last_capture_ns != previous_ns or not self._legacy_image_match(edge):
+                    continue
+            if any(not e.projected or e.mask_iou is None or e.mask_iou>=SIDE_MASK_IOU
+                   for j,e in tracks[k].items() if j!=i):
+                continue
+            if others and self._seen_together(k,others):
+                continue
+            if not self._depth_conflict(track, masks[i][0], depth):
+                locked[i]=k
+
+        occupied = set(locked.values())
+        result = locked.copy()
+        for i,candidates in detections.items():
+            if i in locked:
+                continue
+            remaining = candidates.keys()-occupied
+            if len(remaining)==1:
+                k = next(iter(remaining))
+                if len(tracks[k].keys()-locked.keys())==1:
+                    result[i]=k
+        return result
+
     def observe_rgb(self,detections,stamp_ns,width,height,processing_s,view=None,paired=None,registered_depth=None):
         if stamp_ns<=self.last_rgb_ns:return self.frame_rows(stamp_ns,processing_s)
         capture=stamp_ns*1e-9
         if not fresh_rgb(capture,processing_s,self.visual.max_capture_age_s):
             self.events.append(dict(event='rgb_capture_ignored',capture_time_s=capture,processing_time_s=processing_s,reason='stale_or_future_rgb_capture'));return []
         self.retire(capture)
+        eligible=self._slot_candidates(stamp_ns)
         previous_ns=self.last_rgb_ns
         self.last_rgb_ns=stamp_ns;self.raw_candidates=len(detections);kept=[];self.last_suppressed=0
         for i,d in sorted(enumerate(detections),key=lambda z:(-float(z[1].confidence),tuple(z[1].box))):
@@ -282,6 +448,7 @@ class PresenceTracker:
         # box must not steal another person's source ID during a camera turn.
         by_detection={};by_track={}
         depth_edges=set()
+        centered_recoveries=set()
         masks={i:mask_support(getattr(d,'mask',None)) for i,d in kept}
         projections={}
         for t in self.tracks:
@@ -310,19 +477,27 @@ class PresenceTracker:
             prior_mask=mask_support(t.association_mask)
             projected=None
             for raw_index,d in kept:
-                if t.class_id!=getattr(d,'class_id',0) or box_iou(predicted,d.box)<self.visual.association_iou:continue
+                if t.class_id!=getattr(d,'class_id',0):continue
+                overlap=box_iou(predicted,d.box)
+                if overlap<self.visual.association_iou:continue
                 current_mask=masks[raw_index]
                 has_overlap=(prior_mask is not None and current_mask is not None
                              and prior_mask[0].shape==current_mask[0].shape)
-                if mixed_view and (not has_overlap or
-                        box_iou(predicted,d.box) < self.visual.duplicate_iou or
-                        (mask_iou(prior_mask[0],current_mask[0]) or 0.) < self.visual.duplicate_mask_iou):
-                    continue
+                iou=prior_fraction=current_fraction=None
                 if has_overlap:
                     if projected is None:
                         image=projected_mask(prior_mask[0],projection)
                         projected=(image, np.count_nonzero(image)) if projection is not None else prior_mask
-                    if np.count_nonzero(projected[0]&current_mask[0]) < .10*max(1,min(projected[1],current_mask[1])):continue
+                    size=projected[1]
+                    area=current_mask[1]
+                    common=np.count_nonzero(projected[0]&current_mask[0])
+                    if common < .10*max(1,min(size,area)):continue
+                    iou=common/(size+area-common)
+                    prior_fraction=common/size
+                    current_fraction=common/area
+                if mixed_view and (overlap<self.visual.duplicate_iou or iou is None
+                                   or iou<self.visual.duplicate_mask_iou):
+                    continue
                 if translated:
                     if paired is None or t.paired_association is None or not has_overlap:continue
                     prior,stamp,points=t.paired_association
@@ -332,39 +507,63 @@ class PresenceTracker:
                             prior.get('calibration_id')!=paired_view.get('calibration_id') or
                             not depth_support_matches(points,d.mask,depth,paired_view)):continue
                     depth_edges.add((raw_index,t.id))
-                by_detection.setdefault(raw_index,[]).append(t)
-                by_track[t.id]=by_track.get(t.id,0)+1
+                edge=AssociationEdge(float(overlap),iou,prior_fraction,current_fraction,projection is not None)
+                if (lost and edge.projected and has_overlap and not edge.reciprocal_majority()
+                        and overlap>=CONTINUATION_BOX_IOU
+                        and centered_mask_majority(projected, current_mask, predicted, d.box)):
+                    centered_recoveries.add((raw_index,t.id))
+                by_detection.setdefault(raw_index,{})[t.id]=edge
+                by_track.setdefault(t.id,{})[raw_index]=edge
+        # Registered depth may veto a tie-break. It cannot create an edge or
+        # enable the separate translated reacquisition path.
+        current_depth=paired
+        if paired is None and registered_depth is not None and view is not None:
+            current_depth=(registered_depth,view)
+        assignments=self._assign(by_detection,by_track,previous_ns,stamp_ns,current_depth,masks,view)
         for raw_index,d in kept:
-            matches=by_detection.get(raw_index,[])
-            # A lost source can compete with its own replacement for
-            # seconds and force a fresh ID on every frame. Continue only
-            # an unambiguous mask from the immediately preceding capture.
-            if len(matches)>1 and stamp_ns-previous_ns<=100_000_000:
-                recent=[t for t in matches if t.last_capture_ns==previous_ns]
-                if len(recent)==1 and by_track[recent[0].id]==1:
-                    prior=recent[0]
-                    if (box_iou(prior.box,d.box)>=self.visual.duplicate_iou and
-                            (mask_iou(prior.association_mask,getattr(d,'mask',None)) or 0.)>=self.visual.duplicate_mask_iou):
-                        matches=recent
-            unique=len(matches)==1 and by_track[matches[0].id]==1
-            if unique:t=matches[0]
+            matches=by_detection.get(raw_index,{})
+            unique=raw_index in assignments
+            if unique:t=self.at(assignments[raw_index])
             else:
+                if len(self.tracks)>=self.visual.max_tracks and eligible:
+                    oldest=min(eligible)
+                    eligible.remove(oldest)
+                    self._retire({oldest[1]},capture,'capacity')
+                    self.last_slots['reclaimed'].append(oldest[1])
                 if len(self.tracks)>=self.visual.max_tracks:
-                    self.events.append(dict(event='visual_memory_full',capture_time_s=capture,processing_time_s=processing_s));continue
+                    self.last_slots['dropped'].append(raw_index)
+                    self.events.append(dict(event='visual_memory_full',raw_index=raw_index,
+                                            capture_time_s=capture,processing_time_s=processing_s));continue
                 t=PresenceTrack(self.next_id,capture,capture,tuple(d.box),float(d.confidence),class_id=getattr(d,'class_id',0))
                 self.next_id+=1;self.tracks.append(t);self._by_id[t.id]=t
             reason=('unique_rotation_compensated_overlap' if view is not None else 'unique_image_overlap') if unique else ('ambiguous_overlap_new_source' if matches else 'no_continuous_overlap_new_source')
             if unique and (raw_index,t.id) in depth_edges:reason='unique_paired_depth_reacquisition'
-            self.event(t,'visual_association',capture,processing_s,association_reason=reason,estimated_rotation_available=view is not None)
+            self.event(t,'visual_association',capture,processing_s,raw_index=raw_index,
+                       association_reason=reason,estimated_rotation_available=view is not None)
             t.association_view=view
+            t.overlap_support=None
+            if current_depth is not None and masks[raw_index] is not None:
+                depth, measured_view = current_depth
+                t.overlap_support=(measured_view.get('calibration_id'),
+                                   measured_support(masks[raw_index][0],depth,measured_view))
             t.association_mask=np.asarray(d.mask,bool).copy() if getattr(d,'mask',None) is not None else None
             if paired is not None:
                 depth,paired_view=paired
                 points=measured_support(t.association_mask,depth,paired_view)
                 if points is not None:t.paired_association=(paired_view,capture,points)
+            withhold_vote = (t.lifecycle_state=='lost' and
+                                  (len(matches)>1 or len(by_track[t.id])>1))
             if t.lifecycle_state=='lost':
-                t.rgb_hits=[s for s in t.rgb_hits if capture<=s+self.visual.max_gap_s]
-                t.nav_hits=[s for s in t.nav_hits if capture<=s+self.navigation.max_gap_s]
+                # A partial match alone cannot carry votes across a miss.
+                edge=matches[t.id]
+                if edge.mask_iou is not None and not edge.reciprocal_majority():
+                    # Only a one-to-one edge may retain its existing vote
+                    # window. The recovery itself supplies no visual vote.
+                    if withhold_vote or (raw_index,t.id) not in centered_recoveries:
+                        t.rgb_hits.clear()
+                    else:
+                        withhold_vote = True
+                    t.nav_hits.clear()
                 t.localization_good=[s for s in t.localization_good if capture<=s[0]+self.localization.max_gap_s]
                 self.event(t,'lost_source_recovered',capture,processing_s)
             t.lifecycle_state='active'
@@ -376,7 +575,12 @@ class PresenceTracker:
             t.nav_supported=bool(frames and 5*len(t.nav_hits)>=frames)
             associations.append(dict(track_id=t.id,box=t.box,confidence=t.confidence,raw_index=raw_index,
                 nav_support_captures=len(t.nav_hits) if t.nav_supported else 0,nav_support_first_s=t.nav_hits[0] if t.nav_hits else capture))
-            t.rgb_hits=capture_support(t.rgb_hits,capture,t.confidence,self.visual)
+            # Neither disputed nor centre-aligned recoveries count as
+            # independent visual evidence.
+            if not withhold_vote:
+                t.rgb_hits=capture_support(t.rgb_hits,capture,t.confidence,self.visual)
+            else:
+                t.rgb_hits=[s for s in t.rgb_hits if capture<=s+self.visual.max_gap_s]
             if t.rgb_hits:
                 span=t.rgb_hits[-1]-t.rgb_hits[0]
                 if t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames and span+1e-9>=self.visual.min_span_s:
@@ -388,18 +592,21 @@ class PresenceTracker:
                 t.lifecycle_state='lost';t.position=None
                 t.localization_state='unknown';t.localization_reasons=['rgb_source_not_observed']
         self.frames[stamp_ns]=associations
+        self.last_slots['after']=len(self.tracks)
         while len(self.frames)>128:self.frames.popitem(last=False)
         return self.frame_rows(stamp_ns,processing_s)
     def pending_localization(self,stamp_ns,processing_s,reason='awaiting_registered_depth'):
         for a in self.frames.get(stamp_ns,[]):
             t=self.at(a['track_id'])
             if stamp_ns<=t.last_localization_ns:continue
+            t.pending_geometry_ns=max(t.pending_geometry_ns,stamp_ns)
             t.localization_state='unknown';t.localization_reasons=[reason];t.localization_capture_s=stamp_ns*1e-9;t.localization_processing_s=processing_s;t.position=None
     def reject_localization(self,stamp_ns,processing_s,reason):
         for a in self.frames.get(stamp_ns,[]):
             t=self.at(a['track_id'])
             if stamp_ns>=t.last_localization_ns:self._reject(t,stamp_ns,processing_s,[reason],{})
     def _reject(self,t,stamp_ns,processing_s,reasons,quality):
+        if stamp_ns>=t.pending_geometry_ns:t.pending_geometry_ns=-1
         t.last_localization_ns=stamp_ns;t.position=None;t.localization_good=[];t.localization_capture_s=stamp_ns*1e-9;t.localization_processing_s=processing_s;t.localization_reasons=reasons;t.localization_quality=quality
         text=' '.join(reasons)
         t.localization_state=('expired' if any(k in text for k in ('stale','future','expired')) else 'unknown' if any(k in text for k in ('missing','no_depth','no_surface','awaiting')) else 'unreliable')
@@ -411,6 +618,7 @@ class PresenceTracker:
         for a in self.frames.get(stamp_ns,[]):
             t=self.at(a['track_id'])
             if stamp_ns<=t.last_localization_ns:continue
+            if stamp_ns>=t.pending_geometry_ns:t.pending_geometry_ns=-1
             # Surface rows preserve detector order. Box matching can swap two
             # disjoint masks with identical rectangles after mask-aware NMS.
             i=a['raw_index']
@@ -447,6 +655,10 @@ class PresenceTracker:
             try:geom=calibrated_bearing(a['box'],camera,width,height,validated_box=True)
             except ValueError as e:t.bearing_state='unavailable';t.bearing_reason=str(e);continue
             t.bearing_geometry=geom;t.bearing_capture_ns=stamp_ns;t.bearing_state='fresh';t.bearing_reason='capture_rgb_calibration_and_tf'
+            # Native reviews keep their own source keys. There is no completion
+            # acknowledgement here, so protect even a possible weak cue until retirement.
+            if a['nav_support_captures'] and a['confidence']>=self.navigation.min_confidence:
+                t.review_exposed=True
             if completed is not None:
                 token,event=completed
                 t.coverage_tokens.add(token);t.last_observation_event_time=event;t.last_observation_processing_time=processing_s
