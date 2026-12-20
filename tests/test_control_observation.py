@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace as N
 import pytest
 from annual_runtime.control_observation import ObservationLog, record, reference_record, reference_payload, setpoint_record
-from annual_runtime.control_timing import ControlTiming
+from annual_runtime.control_timing import ControlTiming, logger
 from annual_runtime.px4_frames import trajectory_to_ned
 
 def v(x,y,z):return N(x=x,y=y,z=z)
@@ -21,7 +21,15 @@ def test_disabled_is_lazy_and_does_not_modify_publish(tmp_path,monkeypatch):
  record(n,'disabled',lambda:1/0);sent=[];msg=message();t.publish(N(publish=sent.append),msg,'reference_publish',10**10);t.close()
  assert sent==[msg] and t.observation is None and not list(tmp_path.glob('*observation*'))
 
-def test_existing_timing_trace_does_not_block_publications(tmp_path, caplog):
+@pytest.fixture
+def timing_log(monkeypatch, caplog):
+    # ROS launch testing can replace the root logger's capture handlers.
+    monkeypatch.setattr(logger, 'handlers', [caplog.handler])
+    monkeypatch.setattr(logger, 'propagate', False)
+    return caplog
+
+
+def test_existing_timing_trace_does_not_block_publications(tmp_path, timing_log):
     previous = tmp_path / 'drone-0-bridge.jsonl'
     previous.write_text('previous session\n')
     timing = ControlTiming(tmp_path, 0, 'bridge')
@@ -30,10 +38,10 @@ def test_existing_timing_trace_does_not_block_publications(tmp_path, caplog):
     timing.close()
     assert sent == ['heartbeat']
     assert previous.read_text() == 'previous session\n'
-    assert 'timing trace' in caplog.text
+    assert 'timing trace' in timing_log.text
 
 
-def test_timing_write_failure_leaves_control_publisher_errors_visible(caplog):
+def test_timing_write_failure_leaves_control_publisher_errors_visible(timing_log):
     def fail_write(row):
         raise OSError('disk full')
 
@@ -46,7 +54,7 @@ def test_timing_write_failure_leaves_control_publisher_errors_visible(caplog):
     sent = []
     timing.publish(N(publish=sent.append), 'heartbeat', 'heartbeat_publish', 1)
     assert sent == ['heartbeat'] and timing.file is None
-    assert 'disk full' in caplog.text
+    assert 'disk full' in timing_log.text
 
     with pytest.raises(RuntimeError, match='control publisher unavailable'):
         timing.publish(N(publish=fail_publish), 'heartbeat', 'heartbeat_publish', 2)

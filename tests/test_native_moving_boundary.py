@@ -22,9 +22,10 @@ def test_native_generated_moving_curve_preserves_future_position_and_yaw_jets(tm
     hello=dict(starts=[[0,0,1.8]],bounds=[[-3,-4,0],[7,4,4]],intrinsics=[216,0,160,0,216,120,0,0,1],
         flight_limits=[.7,3.],motion_limits=limits,planning_limits=dict(speed=.3,acceleration=.4,jerk=4.,yaw_rate=.325),
         min_time=False,stop_and_plan=True,confirmation_mode='registry',execution_safety=True,
-        static_cancel_enabled=True,static_moving_c2=True,static_c2_lead_s=1.)
+        static_cancel_enabled=True,static_cancel_session='1',static_moving_c2=True,static_c2_lead_s=1.)
     cfg=configuration(hello,tmp_path,root/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml')
     params=next(c['parameters'] for c in cfg if c['executable']=='exploration_node')
+    assert params['search.static_moving_c2'] is True
     params.update(use_sim_time=False,**{'task_probe.end_yaw':.4})
     path=tmp_path/'probe.yaml';path.write_text(yaml.safe_dump({'/**':{'ros__parameters':params}}))
     binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/task_recovery_probe'
