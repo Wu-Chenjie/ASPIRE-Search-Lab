@@ -85,3 +85,32 @@ def test_connected_width_excludes_floor_below_and_surface_above_support():
     assert connected_width(surface) == pytest.approx(.2)
     g['depth'][3, :] = 2.
     assert connected_width(surface) == pytest.approx(2.)
+
+
+def test_offline_screen_requires_a_complete_current_mask_and_two_distinct_views():
+    from tools.search.static_surface_replay import supported
+
+    def observation(ns):
+        row, t, rgb, g, masks = sample(ns)
+        row.update(support_policy='navigation_rgb_v1', support_first_s=1., support_captures=3)
+        g['camera_to_map'][2, 3] = -1.
+        return measured_surface(row, t, rgb, g, masks)
+
+    first = observation(1_000_000_000)
+    second = observation(1_200_000_000)
+    current = observation(1_400_000_000)
+    history = [first, second]
+    assert supported(current, history, 1.43)
+    assert not supported(current, history, 1.41)
+    assert not supported(current, history, 3.400000001)
+    assert not supported(current, [first, first, current], 1.43)
+    assert not supported(current, [second, replace(first, published_s=1.44)], 1.43)
+    assert not supported(current, [second, replace(first, source=('another',))], 1.43)
+    assert not supported(current, [second, observation(1_010_000_000)], 1.43)
+    assert not supported(replace(current, clipped=True), history, 1.43)
+    assert not supported(replace(current, navigation_start_s=None), history, 1.43)
+    assert not supported(replace(current, mask_pixels=12), history, 1.43)
+    assert not supported(current, [replace(first, mask_pixels=12), second], 1.43)
+    assert not supported(current, [replace(first, background_gap=.25), second], 1.43)
+    first.depth[4, :] = 2.
+    assert not supported(current, history, 1.43)

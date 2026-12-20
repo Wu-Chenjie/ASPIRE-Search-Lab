@@ -39,6 +39,9 @@ class Surface:
     support: np.ndarray
     points: np.ndarray
     background_gap: float | None
+    mask_pixels: int
+    clipped: bool
+    navigation_start_s: float | None
 
     def agreement(self, other):
         """Fraction of my retained samples on measured support in the other view."""
@@ -95,18 +98,51 @@ def measured_surface(row, published_s, rgb, geometry, supports):
     gap = np.median(depth[ring]) - np.median(depth[support]) if ring.any() else None
     source = tuple(row[name] for name in ('robot', 'session', 'counter', 'frame',
                    'frame_version', 'map_epoch', 'clock_domain', 'calibration_id'))
+    clipped = bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any())
+    # The navigation policy supplies the measured RGB density gate.
+    start = None
+    if (row.get('support_policy') == 'navigation_rgb_v1' and row['support_captures'] >= 3
+            and ns - round(row['support_first_s'] * 1e9) >= 400_000_000):
+        start = row['support_first_s']
     return Surface(source, ns, published_s, depth, k, transform, support,
-                   cloud(depth, k, transform)[support], gap)
+                   cloud(depth, k, transform)[support], gap, int(mask.sum()), clipped, start)
+
+
+def _pairs(current, history, first_s, now_s):
+    if current.published_s > now_s or not 0 <= round(now_s * 1e9) - current.stamp_ns <= 2_000_000_000:
+        return
+    start = max(current.stamp_ns - 2_000_000_000, round(first_s * 1e9))
+    seen = set()
+    for past in history:
+        if (past is not None and past.source == current.source and start <= past.stamp_ns < current.stamp_ns
+                and past.published_s <= now_s and past.stamp_ns not in seen):
+            seen.add(past.stamp_ns)
+            yield past, min(past.agreement(current), current.agreement(past))
 
 
 def compare(current, history, first_s, now_s):
     """One earlier registered capture per stamp in this RGB support window."""
-    if current.published_s > now_s or not 0 <= round(now_s * 1e9) - current.stamp_ns <= 2_000_000_000:
-        return {}
-    start = max(current.stamp_ns - 2_000_000_000, round(first_s * 1e9))
-    pairs = {}
-    for past in history:
-        if (past.source == current.source and start <= past.stamp_ns < current.stamp_ns
-                and past.published_s <= now_s and past.stamp_ns not in pairs):
-            pairs[past.stamp_ns] = min(past.agreement(current), current.agreement(past))
-    return pairs
+    return {p.stamp_ns: score for p, score in _pairs(current, history, first_s, now_s)}
+
+
+def _compact(surface):
+    if (len(surface.points) < 2 or 2 * len(surface.points) <= surface.mask_pixels
+            or not (surface.background_gap is not None and surface.background_gap > .25)):
+        return False
+    width, low, length = envelope(surface.points)
+    return width <= 1.10 and low <= 1.60 and length >= .20 and connected_width(surface) <= 1.10
+
+
+def supported(current, history, now_s):
+    """Offline comparison for measured surfaces only. No execution permission."""
+    if current is None or current.clipped or current.navigation_start_s is None:
+        return False
+    oldest = current.stamp_ns
+    count = 0
+    for past, score in _pairs(current, history, current.navigation_start_s, now_s):
+        if score > .5 and _compact(past):
+            oldest = min(oldest, past.stamp_ns)
+            count += 1
+            if count >= 2 and current.stamp_ns - oldest >= 400_000_000:
+                return _compact(current)
+    return False
