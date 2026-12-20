@@ -1,12 +1,11 @@
 """Readiness scheduling contracts. Synthetic components, not flight evidence."""
-import json
-from pathlib import Path
 import pytest
-from test_native_static_events import compile_run
-from test_identity_surface import sample, K, T
+from test_surface_components import sample, K, T
 from person_search.presence import PresenceTracker
 from person_search.registry_evidence import RegistryEvidence
 from person_search.surface import localize_surfaces
+
+from native_probe import compile_run
 
 
 def test_producer_pending_complete_unavailable_monotone_and_confirmation():
@@ -130,11 +129,7 @@ def test_native_async_identity_admission_boundaries(tmp_path):
     compile_run(tmp_path,CPP)
 
 
-def test_strict_async_protocol_when_boost_available(tmp_path):
-    import shutil,subprocess
-    compiler=shutil.which('c++')
-    p=subprocess.run([compiler,'-std=c++17','-x','c++','-fsyntax-only','-'],input='#include <boost/property_tree/json_parser.hpp>\n',text=True,capture_output=True)
-    if p.returncode:pytest.skip('Boost unavailable on this host')
+def test_strict_async_protocol(tmp_path, boost_headers):
     compile_run(tmp_path,r'''#include "target_protocol.hpp"
 #include <cassert>
 using namespace racer_task;

@@ -11,7 +11,6 @@ from tf2_msgs.msg import TFMessage
 from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String
 from scipy.spatial.transform import Rotation
-from person_search.presence import association_view,rotated_box
 
 def test_actual_ros_capture_rotation_preserves_second_person_source(tmp_path):
     root=Path(__file__).resolve().parents[1]
@@ -32,7 +31,7 @@ sys.modules['person_search.yolo']=types.SimpleNamespace(YoloPersonDetector=Stub)
 from person_search.node import main
 main()
 """
-    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(root/'src')+os.pathsep+str(root/'src/annual_planner/src')+os.pathsep+os.environ.get('PYTHONPATH','')}
+    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(root/'src')+os.pathsep+os.environ.get('PYTHONPATH','')}
     log=(tmp_path/'node.log').open('w')
     proc=subprocess.Popen([sys.executable,'-c',script,'--ros-args','-p','use_sim_time:=true','-p','detector_backend:=yolo11n-seg','-p','confirmation_mode:=registry'],env=env,stdout=log,stderr=subprocess.STDOUT)
     rclpy.init();node=rclpy.create_node('motion_presence_fixture')

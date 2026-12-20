@@ -1,4 +1,3 @@
-from pathlib import Path
 import pytest
 from tools.flight.runtime.logger_configuration import install_logger_topics
 

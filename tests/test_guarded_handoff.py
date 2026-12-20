@@ -6,6 +6,7 @@ from core.planning.continuous_trajectory import ContinuousTrajectory
 from core.planning.execution_safety import ExecutionCorridor
 from core.planning.handoff import curve_fingerprint, validate_safe_handoff, HandoffBudgetExceeded
 from test_execution_safety import maps
+from native_probe import ROOT, compile_run
 from types import SimpleNamespace
 from annual_runtime.guarded_c2 import GuardedC2Executor
 from annual_runtime.static_cancellation import StaticCancellationExecutor
@@ -162,7 +163,6 @@ def test_transition_evidence_overrun_rejects_candidate_and_defers_predecessor(mo
 
 
 def test_native_window_rejects_planning_delay_stale_versions_and_insufficient_lead(tmp_path):
-    from test_native_static_events import compile_run
     compile_run(tmp_path, r'''#include "static_c2_gate.hpp"
 #include <cassert>
 using namespace racer_task;
@@ -217,7 +217,6 @@ def test_admission_evidence_overrun_rejects_only_candidate(monkeypatch):
 
 
 def test_native_actual_accepted_feedback_releases_only_compute_slot(tmp_path):
-    from test_native_static_events import compile_run
     compile_run(tmp_path, r'''#include "static_execution_monitor.hpp"
 #include "static_c2_gate.hpp"
 #include "static_replan_gate.hpp"
@@ -409,7 +408,6 @@ def test_missing_curve_is_rejected_without_mutating_active_execution(monkeypatch
 
 def test_generated_moving_exception_keeps_default_stop_and_requires_live_transaction(tmp_path):
     import subprocess
-    from test_native_static_events import ROOT, compile_run
     generated=tmp_path/'native'
     subprocess.run(['python3','-B',str(ROOT/'tools/search/build_native.py'),str(generated),
                     '--execution-safety','--consistent-inflation'],check=True,capture_output=True,text=True)

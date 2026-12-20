@@ -19,6 +19,19 @@ def maps():
     return runtime,native
 
 
+def test_path_reservations_block_execution_without_changing_occupancy():
+    runtime, native = maps()
+    corridor = ExecutionCorridor(runtime, native)
+    point = runtime.points((10, 10, 5))
+    assert runtime.safe_path([point]) and corridor.box_safe(point, point)
+
+    runtime.block_paths([[point]])
+    assert not runtime.safe_path([point])
+    assert not corridor.box_safe(point, point)
+    assert runtime.safe_path([point + [2., 0., 0.]])
+    assert np.all(runtime.state == 0)
+
+
 def recorded_curve():
     packet=json.loads((Path(__file__).parent/'fixtures/active06_native_id9.json').read_text())
     return append_safe_brake(native_trajectory(packet),SimpleNamespace(safe_path=lambda p:True))

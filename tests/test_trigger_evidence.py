@@ -122,7 +122,7 @@ def test_observed_corridor_returns_identical_results_without_mutating_map():
 
 def test_receipt_metadata_is_bounded_and_interpolation_endpoints_are_preserved(tmp_path):
     from annual_runtime.map_evidence import mapper_received,mapper_before
-    from annual_runtime.pose_history import PoseHistory
+    from aspire_camera.poses import PoseHistory
     from core.exploration.voxel_mapping import VoxelMap
     ring=EvidenceRing(tmp_path,0,'mapper');poses=PoseHistory()
     poses.add(1.,[1,2,1],[0,0,0,1]);poses.add(1.02,[1.02,2,1],[0,0,0,1])
@@ -154,10 +154,3 @@ def test_live_health_is_atomic_bounded_and_surfaces_idle_errors(tmp_path):
         assert time.monotonic()<end;time.sleep(.01)
     assert x['records']==0 and x['sequence']>=2
     assert (ring.folder/'health.json').stat().st_size<=4096;ring.close()
-
-def test_live_capture_gate_rejects_error_stale_session_and_delay():
-    from tools.flight.runtime.capture_health import health_fault
-    x=dict(schema=1,session='a',wall_ns=10**9,disk_limit=33554432,hook_max_wall_s=.001)
-    assert health_fault(x,2*10**9,'a') is None
-    for patch in [dict(write_errors=1),dict(queue_dropped=1),dict(oversize=1),dict(wall_ns=-4*10**9),dict(session='b'),dict(closed=True),dict(hook_max_wall_s=.201)]:
-        assert health_fault(dict(x,**patch),2*10**9,'a')

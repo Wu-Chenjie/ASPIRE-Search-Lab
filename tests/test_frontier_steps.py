@@ -7,11 +7,10 @@ import subprocess
 import sys
 import pytest
 
+from native_probe import ROOT, TESTS, compile_run
+
 
 def test_native_frontier_steps_follow_mirrored_measured_space(tmp_path):
-    compiler = shutil.which('c++')
-    if not compiler:
-        pytest.skip('C++ compiler unavailable')
     pkg_config = shutil.which('pkg-config')
     probe = subprocess.run([pkg_config, '--cflags', 'eigen3'], capture_output=True, text=True) if pkg_config else None
     if probe is not None and probe.returncode == 0:
@@ -21,17 +20,12 @@ def test_native_frontier_steps_follow_mirrored_measured_space(tmp_path):
         if not (incl / 'Eigen/Core').is_file():
             pytest.skip('Eigen development headers unavailable')
         flags = ['-I', str(incl)]
-    root = Path(__file__).resolve().parents[1]
-    exe = tmp_path / 'frontier-steps-test'
-    subprocess.run([compiler, '-std=c++17', *flags, '-I', str(root / 'tools/flight/overlays'),
-                    str(root / 'tests/frontier_steps_test.cpp'), '-o', str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+    compile_run(tmp_path, TESTS / "frontier_steps_test.cpp", flags=flags)
 
 
 def test_frontier_steps_run_after_bearing_on_settled_exploration_only(tmp_path):
-    root = Path(__file__).resolve().parents[1]
     out = tmp_path / 'native'
-    subprocess.run([sys.executable, str(root / 'tools/search/build_native.py'), str(out),
+    subprocess.run([sys.executable, str(ROOT / 'tools/search/build_native.py'), str(out),
                     '--execution-safety', '--consistent-inflation'], check=True)
     src = out / 'src/racer_core/src/exploration_manager'
     manager = (src / 'fast_exploration_manager.cpp').read_text()

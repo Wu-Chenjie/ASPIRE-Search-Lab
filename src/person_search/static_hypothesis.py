@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from itertools import product
 import math
 import numpy as np
-from .perception import validate_transform
-from aspire_interfaces.visibility import VisibilityConfig
+from aspire_camera.point_cloud import validate_transform
 
 
 @dataclass(frozen=True)

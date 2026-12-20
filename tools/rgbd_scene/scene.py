@@ -3,7 +3,6 @@ import json
 import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from tools.rgbd_scene.cameras import set_text
 ROOT=Path(__file__).resolve().parents[2]
 
 
@@ -19,6 +18,8 @@ def views():
 
 
 def add_test_scene(world,output,runtime):
+    from aspire_camera.gazebo import set_text
+
     assets=ROOT/'external/rgbd_scene_assets'
     if not (assets/'person_standing/model.sdf').exists():
         raise ValueError('Run tools/rgbd_scene/prepare_assets.py before generating the RGBD test scene')

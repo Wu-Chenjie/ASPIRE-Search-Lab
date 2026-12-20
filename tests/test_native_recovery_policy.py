@@ -5,18 +5,23 @@ import subprocess
 import pytest
 from tools.racer_ros2.configuration import configuration
 
+from native_probe import HEADERS, ROOT, STRICT, TESTS, compile_run
+
+
 def test_native_recovery_failure_flood_and_state_transitions(tmp_path):
-    compiler=shutil.which('c++')
-    if compiler is None:pytest.skip('C++ compiler unavailable')
-    root=Path(__file__).resolve().parents[1];binary=tmp_path/'recovery-policy-test'
-    subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-I',str(root/'tools/flight/overlays'),str(root/'tests/recovery_policy_test.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
-    result=subprocess.run([str(binary)],check=True,capture_output=True,text=True)
+    result = compile_run(tmp_path, TESTS / "recovery_policy_test.cpp", flags=STRICT)
     assert 'PASS:' in result.stdout
 
+
+def test_return_mission_physical_completion_and_retry_backoff(tmp_path):
+    shutil.copyfile(HEADERS / "recovery_policy.hpp", tmp_path / "task_recovery_policy.hpp")
+    result = compile_run(tmp_path, TESTS / "return_policy_test.cpp", flags=(*STRICT, "-I", tmp_path))
+    assert "PASS:" in result.stdout
+
+
 def test_no_path_switch_keeps_original_safety_and_nominal_limits(tmp_path):
-    root=Path(__file__).resolve().parents[1]
     hello=dict(starts=[[0,-.9,2.2]],bounds=[[-3,-4,0],[7,4,4]],intrinsics=[216,0,160,0,216,120,0,0,1],motion_limits=dict(speed=1,acceleration=1.2,jerk=4,yaw_rate=.9),planning_limits=dict(speed=.3,acceleration=.4,jerk=4,yaw_rate=.325),flight_limits=[.7,3.],min_time=False,no_path_recovery=True,stop_and_plan=True)
-    cfg=configuration(hello,tmp_path,root/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml');p=next(c['parameters'] for c in cfg if c['executable']=='exploration_node')
+    cfg=configuration(hello,tmp_path,ROOT/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml');p=next(c['parameters'] for c in cfg if c['executable']=='exploration_node')
     assert p['search.no_path_recovery'] and p['search.stop_and_plan']
     assert p['fsm.authorized_execution'] and p['sdf_map.obstacles_inflation']>=.6
     assert p['manager.max_vel']==.3 and p['manager.max_acc']==.4
@@ -33,7 +38,6 @@ def test_real_native_recovery_and_optimizer_failures(tmp_path,monkeypatch,case):
     from core.planning.bspline_trajectory import native_trajectory,safe_native_execution
     from core.exploration.voxel_mapping import VoxelMap
     from aspire_interfaces.envelope import motion_limits
-    root=Path(__file__).resolve().parents[1]
     binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/task_recovery_probe'
     fixed_return = case in ('return-kino', 'return-waypoint')
     if fixed_return and not binary.with_name('task_authorization_recovery_probe').is_file():
@@ -43,7 +47,7 @@ def test_real_native_recovery_and_optimizer_failures(tmp_path,monkeypatch,case):
     monkeypatch.setenv('ANNUAL_VOXEL_MAP',json.dumps(dict(resolution=.15,collision_profile='legacy')))
     hello=dict(starts=[[0,0,1.8]],bounds=[[-3,-4,0],[7,4,4]],intrinsics=[216,0,160,0,216,120,0,0,1],flight_limits=[.7,3.],motion_limits=limits,planning_limits=dict(speed=.3,acceleration=.4,jerk=4,yaw_rate=.325),min_time=False)
     if case=='registry':hello['confirmation_mode']='registry'
-    cfg=configuration(hello,tmp_path,root/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml')
+    cfg=configuration(hello,tmp_path,ROOT/'external/racer_ros2_ws/src/racer_core/config/single_drone_planner.xml')
     params=next(c['parameters'] for c in cfg if c['executable']=='exploration_node');params['use_sim_time']=False
     if case=='transit':
         monkeypatch.setenv('ASPIRE_KNOWN_TRANSIT','1')

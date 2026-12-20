@@ -255,7 +255,6 @@ def prepare_runtime_config(
     warn,
     weights_sha256,
     manifest_sha256,
-    scene_fn=scene,
 ):
     if args.prepared:
         shutil.copytree(args.prepared / "models", out / "models", symlinks=args.compact_evidence)
@@ -274,9 +273,9 @@ def prepare_runtime_config(
         args.layout = cfg["layout"]
         args.performance = cfg["performance_profile"]
     elif args.scene_spec:
-        cfg = scene_fn(out, args.negative, args.layout, args.performance, spec_path=args.scene_spec)
+        cfg = scene(out, args.negative, args.layout, args.performance, spec_path=args.scene_spec)
     else:
-        cfg = scene_fn(out, args.negative, args.layout, args.performance)
+        cfg = scene(out, args.negative, args.layout, args.performance)
 
     validate_flight_scene(out, cfg)
     requested_rtf, rtf = scene_real_time_factor(

@@ -1,7 +1,6 @@
 """Audit failures must remain visible; synthetic fixtures are not flight evidence."""
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -443,7 +442,6 @@ def test_c2_candidate_checks_saved_geometry_without_crediting_a_switch(tmp_path,
 
 
 def test_moving_handoff_brake_uses_strict_corridor_during_relaxed_run(tmp_path):
-    from core.planning import execution_safety
     from tools.flight.audits.safety_audit import ROOT, sha256
 
     folder = tmp_path/'execution-safety'

@@ -1,13 +1,8 @@
 from dataclasses import replace
-import json
-import sys
-from pathlib import Path
 import numpy as np
 import pytest
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
 from person_search.detector_spec import DetectorSpec
 from person_search.trace_memory import TraceMemory,TraceObservation,TraceType,TraceDirection,DirectionState,FormationInterval
-from person_search.training_data import occlude_visible_masks,audit_annotations
 
 def test_manifest_fails_closed_on_hash_runtime_pixel_and_engine_contracts(tmp_path,monkeypatch):
     import hashlib
@@ -49,30 +44,6 @@ def test_trace_duplicates_direction_and_formation_time_are_independent():
     with pytest.raises(ValueError):memory.observe(replace(o,semantic_confidence=.9))
     with pytest.raises(ValueError):memory.observe(replace(o,observation_id='c',observed_at=21,formation_time=FormationInterval(11,15,'conflict')))
     assert not later.contributes_to_person_count
-
-def test_occlusion_removes_visible_labels_and_capture_groups_cannot_leak():
-    rgb=np.ones((10,10,3),np.uint8);mask=np.ones((1,10,10),bool);cover=np.zeros((10,10),bool);cover[:5]=True
-    image,visible,kept=occlude_visible_masks(rgb,mask,cover)
-    assert not visible[:,cover].any() and visible.sum()==50 and kept.tolist()==[0]
-    row=dict(observation_id='a',capture_group='mission1',split='train',source='own',license='project',instances=[dict(**{'class':'person'},mask_type='visible',posture='lying')])
-    assert audit_annotations([row])['records']==1
-    with pytest.raises(ValueError,match='leaks'):audit_annotations([row,dict(row,observation_id='b',split='test')])
-
-
-def test_annotation_audit_reports_each_bad_record():
-    valid = dict(observation_id='a', capture_group='mission1', split='train',
-                 source='own', license='project')
-    with pytest.raises(ValueError) as invalid:
-        audit_annotations([
-            valid, dict(valid, observation_id='b', split='test'), None,
-            dict(valid, observation_id='c', license=''),
-            dict(valid, observation_id='d', instances=[{'class': 'person', 'mask_type': 'amodal'}]),
-        ])
-    assert 'records[1]: Capture group leaks' in str(invalid.value)
-    assert 'records[2]:' in str(invalid.value)
-    assert 'records[3]: Dataset provenance' in str(invalid.value)
-    assert 'records[4]: Only visible masks' in str(invalid.value)
-
 
 def test_trace_formation_clips_and_intersects_with_the_original_sources():
     memory = TraceMemory()

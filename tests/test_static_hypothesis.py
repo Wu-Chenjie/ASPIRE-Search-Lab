@@ -1,10 +1,7 @@
-import sys
-from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import numpy as np
 import pytest
-from person_search.static_hypothesis import (
-    Visibility,VisibilityConfig,depth_visibility)
+from aspire_interfaces.visibility import VisibilityConfig
+from person_search.static_hypothesis import depth_visibility
 
 CONFIG=VisibilityConfig(.5,8.,.5,9,.05)
 K=np.array([[100.,0,50],[0,100.,50],[0,0,1]])

@@ -1,4 +1,4 @@
-from test_native_static_events import compile_run
+from native_probe import compile_run
 
 
 def test_mission_budget_units_reserves_and_no_per_target_reset(tmp_path):

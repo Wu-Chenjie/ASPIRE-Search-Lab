@@ -1,4 +1,4 @@
-"""Peer map replication, route-insertion auction and unanimous path leases.
+"""Peer map replication and unanimous path leases.
 
 There is no elected or permanent allocation server. Each participant runs this
 state machine. Fixed fleet membership deliberately sacrifices availability under
@@ -6,7 +6,10 @@ partition: no new path may commit without every participant's reservation ACK.
 """
 import numpy as np
 from scipy.spatial import cKDTree
-from .team_evidence import intent_records
+
+
+def intent_records(peer):
+    return [peer[key] for key in ('intent', 'pending_intent') if peer.get(key)]+list(peer.get('retiring_intents', []))
 
 
 class MapReplica:
@@ -130,18 +133,6 @@ class PeerLedger:
 
     def fresh(self, now):
         return all(i in self.states and -.1 <= now-self.states[i]['time'] < self.timeout for i in self.members if i != self.drone)
-
-    def owners(self, own, now):
-        peers = [own]+[p for p in self.states.values() if -.1 <= now-p['time'] < self.timeout]
-        winners = {}
-        for p in peers:
-            if not p.get('available', False):
-                continue
-            for rid, bid in p.get('bids', {}).items():
-                value = (float(bid), int(p['drone']))
-                if int(rid) not in winners or value < winners[int(rid)]:
-                    winners[int(rid)] = value
-        return {rid: value[1] for rid, value in winners.items()}
 
     def acknowledge(self, own, now):
         """Grant paths atomically against our committed/pending path and grants.

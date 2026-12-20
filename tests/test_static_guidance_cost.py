@@ -1,5 +1,5 @@
 """Synthetic scalar contracts only: not calibrated costs or search outcomes."""
-from test_native_static_events import compile_run
+from native_probe import compile_run
 
 
 def test_static_mode_has_no_age_or_count_ban_and_compares_all_safe_costs(tmp_path):

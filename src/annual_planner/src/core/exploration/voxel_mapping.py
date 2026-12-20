@@ -5,14 +5,12 @@ Ray misses are integrated as free until max range; hits update occupied voxels.
 """
 import numpy as np
 from scipy.spatial import cKDTree
-from core.obstacles import OccupancyGrid
 from core.exploration.collision_geometry import (collision_metric, BODY_HALF_XY,
     BODY_CENTER_Z, BODY_HALF_Z, CLEARANCE_TOLERANCE_M)
 from aspire_interfaces.envelope import voxel_config
 
 
 class VoxelMap:
-    ndim = 3
     def __init__(self, bounds, resolution=None, clearance=None, flight_limits=None):
         configured=voxel_config()
         resolution=configured.resolution if resolution is None else resolution
@@ -20,9 +18,9 @@ class VoxelMap:
         self.collision_profile=configured.collision_profile
         self.bounds = np.asarray(bounds, float); self.origin = self.bounds[0].copy()
         self.flight_limits = (.7, self.bounds[1, 2]-.3) if flight_limits is None else tuple(flight_limits)
-        self.resolution = resolution; self.clearance = clearance; self.altitude = 1.5
+        self.resolution = resolution; self.clearance = clearance
         self.shape = tuple(np.ceil((self.bounds[1]-self.origin)/resolution).astype(int))
-        self.state = np.full(self.shape, -1, np.int8); self.version = 0; self.field = self
+        self.state = np.full(self.shape, -1, np.int8); self.version = 0
         self.recovery_yaw = None
         self.rebuild()
 
@@ -85,98 +83,6 @@ class VoxelMap:
             occupied=np.argwhere(blocked)-1
         self.obstacle_centers = self.points(occupied)
         self.obstacle_tree = cKDTree(self.obstacle_centers*self.metric)
-        # Online envelope checks need the obstacle tree, not a distance for
-        # every free voxel. Materialize the navigation grid only on demand.
-        self._physical_distance = None; self._navigation_dirty = True
-        self._navigation_reservations = []
-        for name in ('_distance','_safe','_grid'):
-            self.__dict__.pop(name,None)
-
-    def _ensure_navigation(self):
-        if not self._navigation_dirty:
-            return
-        if self._physical_distance is None:
-            self._physical_distance = np.full(self.shape, -1.)
-            free = np.argwhere(self.state == 0)
-            if len(free):
-                points = self.points(free)
-                if self.collision_profile=='x500_swept_sphere':
-                    centers,indices=self.obstacle_tree.query(points*self.metric)
-                    half_diagonal=np.linalg.norm(self.metric*self.resolution/2)
-                    lower=np.maximum(centers-half_diagonal,0.)
-                    delta=np.maximum(abs(points-self.obstacle_centers[indices])-self.resolution/2,0.)
-                    upper=np.linalg.norm(delta*self.metric,axis=1)
-                    # Far cells retain a conservative lower bound. Only the
-                    # narrow band whose safety is undecided needs exact boxes.
-                    ambiguous=(lower<self.clearance)&(upper>=self.clearance)
-                    p=points[ambiguous];radii=upper[ambiguous]+half_diagonal+1e-12
-                    neighbors=self.obstacle_tree.query_ball_point(p*self.metric,radii)
-                    counts=np.array([len(v) for v in neighbors],int)
-                    if counts.sum():
-                        ids=np.concatenate([v for v in neighbors if len(v)]).astype(int)
-                        owner=np.repeat(np.arange(len(p)),counts)
-                        delta=np.maximum(abs(p[owner]-self.obstacle_centers[ids])-self.resolution/2,0.)
-                        exact=upper[ambiguous].copy()
-                        np.minimum.at(exact,owner,np.linalg.norm(delta*self.metric,axis=1))
-                        lower[ambiguous]=exact
-                    self._physical_distance[tuple(free.T)]=lower
-                else:
-                    _, indices = self.obstacle_tree.query(points*self.metric, k=min(16, len(self.obstacle_centers)))
-                    delta = np.maximum(np.abs(points[:, None]-self.obstacle_centers[indices])-self.resolution/2, 0.)
-                    self._physical_distance[tuple(free.T)] = np.min(np.linalg.norm(delta*self.metric, axis=2), axis=1)
-        self._distance = self._physical_distance.copy()
-        self._safe = self._distance >= self.clearance
-        heights = self.origin[2]+(np.arange(self.shape[2])+.5)*self.resolution
-        self._safe &= (heights[None, None, :] >= self.flight_limits[0]) & (heights[None, None, :] <= self.flight_limits[1])
-        for tree, radius in self._navigation_reservations:
-            cells = np.argwhere(self._safe)
-            if len(cells):
-                blocked = tree.query(self.points(cells))[0] < radius
-                key = tuple(cells[blocked].T); self._safe[key] = False; self._distance[key] = 0.
-        self.__dict__.pop('_grid', None)
-        self._navigation_dirty = False
-
-    @property
-    def distance(self):
-        self._ensure_navigation(); return self._distance
-
-    @property
-    def safe(self):
-        self._ensure_navigation(); return self._safe
-
-    @property
-    def grid(self):
-        self._ensure_navigation()
-        if '_grid' not in self.__dict__:
-            grid = OccupancyGrid(self.origin+self.resolution/2, self.resolution, self.shape)
-            np.logical_not(self._safe, out=grid.data)
-            self._grid = grid
-        return self._grid
-
-    def signed_distance(self, p):
-        idx = self.indices(p)
-        if np.any(idx < 0) or np.any(idx >= self.shape):
-            return -1.
-        if self.collision_profile=='x500_swept_sphere' and self.state[tuple(idx)]!=0:return -1.
-        _, ids = self.obstacle_tree.query(np.asarray(p)*self.metric, k=min(16, len(self.obstacle_centers)))
-        delta = np.maximum(np.abs(np.asarray(p)-self.obstacle_centers[ids])-self.resolution/2, 0.)
-        return float(np.min(np.linalg.norm(delta*self.metric, axis=1)))
-
-    def signed_distances(self, points):
-        """Batch the scalar obstacle-box distance; retain the same 16 neighbors."""
-        p=np.asarray(points,float).reshape(-1,3);idx=self.indices(p)
-        valid=np.all((idx>=0)&(idx<self.shape),axis=1)
-        if self.collision_profile=='x500_swept_sphere':
-            valid_ids=np.flatnonzero(valid)
-            valid[valid_ids] &= self.state[tuple(idx[valid_ids].T)]==0
-        result=np.full(len(p),-1.)
-        if valid.any():
-            k=min(16,len(self.obstacle_centers))
-            _,ids=self.obstacle_tree.query(p[valid]*self.metric,k=k)
-            if k==1:ids=ids[:,None]
-            delta=np.maximum(np.abs(p[valid,None]-self.obstacle_centers[ids])-self.resolution/2,0.)
-            result[valid]=np.min(np.linalg.norm(delta*self.metric,axis=2),axis=1)
-        return result
 
     def safe_path(self, path):
         p = np.asarray(path, float)
@@ -243,5 +149,3 @@ class VoxelMap:
             return
         # Full 3D reservation distance, conservative isotropic downwash margin.
         self.reserved_points = cKDTree(np.vstack(chunks)); self.reserved_radius = radius
-        self._navigation_reservations.append((self.reserved_points, radius))
-        self._navigation_dirty = True

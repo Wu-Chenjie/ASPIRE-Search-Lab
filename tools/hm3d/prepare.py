@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.prepare_sim import prepare, model, landing_support
-from tools.rgbd_scene.cameras import set_text
+from aspire_camera.gazebo import set_text
 
 LOCKS = {
     # Official minival v0.2, completed archive bfe2300d...e07af2d6; local integrity locks.

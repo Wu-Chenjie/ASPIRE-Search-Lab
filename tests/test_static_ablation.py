@@ -1,6 +1,4 @@
 import json
-from pathlib import Path
-import subprocess
 
 import numpy as np
 import pytest
@@ -9,7 +7,7 @@ from aspire_planning.static_pair import prepare_pair
 from tools.racer_ros2.configuration import static_event_parameters
 from tools.scenarios.flyable import reachable, surface_cells
 
-ROOT = Path(__file__).resolve().parents[1]
+from native_probe import ROOT, compile_run
 
 
 def test_review_modes_share_detector_and_runtime():
@@ -28,9 +26,7 @@ def test_review_modes_share_detector_and_runtime():
 
 
 def test_observation_budget_distinguishes_execution_and_reservation(tmp_path):
-    binary = tmp_path/'test'
-    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight/overlays'),'-x','c++','-','-o',str(binary)],
-                   check=True, text=True, input=r"""
+    compile_run(tmp_path, r"""
 #include "static_review_budget.hpp"
 #include <cassert>
 using namespace racer_task;
@@ -54,7 +50,6 @@ int main(){
   }
 }
 """)
-    subprocess.run([binary],check=True)
 
 
 def test_reference_mask_excludes_sealed_space():

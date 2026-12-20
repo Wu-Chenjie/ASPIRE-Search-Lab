@@ -1,23 +1,57 @@
 """The real perception -> registry producer, without ROS or fabricated depth."""
-import sys
-from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import numpy as np
 import pytest
-import shutil
-import subprocess
 from person_search.presence import PresenceTracker, NavigationConfig, PresenceConfig
 from person_search.registry_evidence import RegistryEvidence
-from person_search.bearing import bearing_packet
-from test_bearing_evidence import detection,K,T
+from aspire_interfaces.bearing import bearing_packet
+from person_search.segmentation import PersonMask
+
+K = [160., 0, 160., 0, 160., 120., 0, 0, 1.]
+T = np.array([[0., 0., 1., 0.], [-1., 0., 0., 0.], [0., -1., 0., 1.5], [0., 0., 0., 1.]])
+
+from native_probe import compile_run
+
+
+def detection(conf):
+    mask = np.zeros((240, 320), bool)
+    mask[70:170, 140:180] = True
+    return PersonMask((140., 70., 40., 100.), conf, mask)
 
 
 def feed(tracker,wire,score,stamp):
     ns=round(stamp*1e9)
     d=detection(score)
     tracker.observe_rgb([d],ns,320,240,stamp+.01)
-    tracker.update_bearing([d],K,T,320,240,ns,stamp+.01,{})
+    tracker.update_bearing(K,T,320,240,ns,stamp+.01,{})
     return wire.batch(tracker,ns,stamp+.01)
+
+
+def test_rgb_bearing_counts_completed_view_once_and_expires_without_depth():
+    tracker = PresenceTracker()
+    execution = dict(token="view", arrived=True, time=1.4,
+                     observation_proof=dict(token="view", completed_at=1.2))
+    for ns in (1_000_000_000, 1_200_000_000, 1_400_000_000):
+        now = ns * 1e-9
+        tracker.observe_rgb([detection(.6)], ns, 320, 240, now)
+        tracker.update_bearing(K, T, 320, 240, ns, now, execution)
+
+    report, = tracker.active_bearings(now + tracker.visual.active_age_s)
+    assert report["persistent"] and report["support_captures"] == 3
+    assert report["observation_coverage"] == 1
+    assert report["range_m"] is None and report["position"] is None
+    assert report["origin"] == [0, 0, 1.5]
+    assert report["direction"] == pytest.approx([1, 0, 0])
+    assert len(bearing_packet(report)) == 17
+    assert not tracker.active_bearings(now + tracker.visual.active_age_s + 1e-6)
+
+
+def test_invalid_transform_keeps_rgb_candidate_without_bearing():
+    tracker = PresenceTracker()
+    tracker.observe_rgb([detection(.9)], 1_000_000_000, 320, 240, 1.)
+    tracker.update_bearing(K, T * 2, 320, 240, 1_000_000_000, 1., {})
+    row, = tracker.report(1.)["tracks"]
+    assert row["visual_state"] == "person_candidate"
+    assert row["bearing_state"] == "unavailable" and row["bearing"] is None
 
 
 def test_weak_middle_frame_keeps_navigation_but_breaks_confirmation():
@@ -96,16 +130,12 @@ def test_navigation_reporting_retains_confirmation_support_for_audit():
 
 
 def test_produced_packet_and_registry_share_compiled_native_support_contract(tmp_path):
-    compiler=shutil.which('c++')
-    if not compiler:
-        pytest.skip('C++17 compiler unavailable')
     tracker=PresenceTracker();wire=RegistryEvidence(session='native')
     for score,stamp in zip((.71,.691,.72),(1.,1.2,1.4)):
         row=feed(tracker,wire,score,stamp)['observations'][0]
     packet=bearing_packet(tracker.active_bearings(1.41)[0])
     literal=','.join(format(x,'.17g') for x in packet)
-    source=tmp_path/'contract.cpp'
-    source.write_text('''#include "bearing_bias.hpp"
+    compile_run(tmp_path, '''#include "bearing_bias.hpp"
 #include <cassert>
 int main() {
   racer_task::BearingBias policy;
@@ -120,11 +150,6 @@ int main() {
   assert(!racer_task::bearingNavigationSupported(.7,3,1.,1.4-1e-7));
 }
 ''')
-    root=Path(__file__).resolve().parents[1]
-    binary=tmp_path/'contract'
-    subprocess.run([compiler,'-std=c++17','-O2','-I',str(root/'tools/flight/overlays'),
-                    str(source),'-o',str(binary)],check=True,capture_output=True)
-    subprocess.run([str(binary)],check=True,capture_output=True)
 
 
 def test_sparse_hits_at_camera_rate_do_not_trigger_navigation():

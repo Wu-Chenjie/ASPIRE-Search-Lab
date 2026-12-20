@@ -1,11 +1,10 @@
 """Independent identity range support: no new localization or confirmation."""
-import json
-import shutil
-import subprocess
-import numpy as np
-import pytest
-from test_native_static_events import compile_run
-from test_registry_evidence import PresenceTracker,RegistryEvidence,sample,K,T,localize_surfaces
+from person_search.presence import PresenceTracker
+from person_search.registry_evidence import RegistryEvidence
+from person_search.surface import localize_surfaces
+from test_surface_components import sample, K, T
+
+from native_probe import compile_run
 
 
 def test_capture_identity_support_does_not_bypass_localization_or_visual_gates():
@@ -133,11 +132,7 @@ def test_native_surface_correspondence_and_confirmed_active_cancellation(tmp_pat
     compile_run(tmp_path,CPP)
 
 
-def test_surface_protocol_is_local_only_and_strict(tmp_path):
-    compiler=shutil.which('c++')
-    if not compiler:pytest.skip('C++ unavailable')
-    p=subprocess.run([compiler,'-std=c++17','-x','c++','-fsyntax-only','-'],input='#include <boost/property_tree/json_parser.hpp>\n',text=True,capture_output=True)
-    if p.returncode:pytest.skip('Existing environment lacks Boost headers')
+def test_surface_protocol_is_local_only_and_strict(tmp_path, boost_headers):
     source=CPP.split('int main(){')[0].replace('#include "static_execution_monitor.hpp"','#include "target_protocol.hpp"')+r'''
 int main(){auto o=patch(2,10.);auto text=targetObservationJSON(o,1,"source_record");
  auto parsed=readTargetObservation(parseTargetTree(text));assert(parsed.has_identity_surface);

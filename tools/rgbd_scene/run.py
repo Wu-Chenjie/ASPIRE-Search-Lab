@@ -13,7 +13,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT));sys.path.insert(0,str(ROOT/'src'))
 from tools.prepare_sim import prepare
-from tools.rgbd_scene.cameras import tf_arguments
+from aspire_camera.gazebo import tf_arguments
 from tools.rgbd_scene.view import switch
 from tools.racer_ros2.light.processes import terminate
 from aspire_camera.rgbd_alignment import require_registered_pair, stamp_ns
@@ -59,7 +59,7 @@ def main():
     from tf2_ros import Buffer,TransformListener,TransformException
     from rclpy.time import Time
     import cv2
-    rclpy.init();node=rclpy.create_node('rgbd_acceptance');buffer=Buffer();listener=TransformListener(buffer,node)
+    rclpy.init();node=rclpy.create_node('rgbd_acceptance');buffer=Buffer();_listener=TransformListener(buffer,node)
     queues={key:{} for key in ('rgb','depth','rgb_info','depth_info')};counts={k:0 for k in queues}
     def received(key,m):
         queues[key][stamp_ns(m.header)]=m;counts[key]+=1

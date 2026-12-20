@@ -1,11 +1,7 @@
 """Newest valid RGB wins; superseded backlog is retired and counted, not queued."""
-import sys
 import threading
 from collections import OrderedDict
 from types import SimpleNamespace as N
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/'src'),str(ROOT/'src/annual_planner/src')]
 import pytest
 from person_search.node import RgbReceipt, claim_rgb, enqueue_rgb
 from person_search.presence_adapter import discard_superseded_rgb,select_presence_capture
@@ -14,7 +10,7 @@ from person_search.presence_adapter import discard_superseded_rgb,select_presenc
 def node(stamps,period_ns=0,observed=( )):
     tracker=N(last_rgb_ns=-1,frames=OrderedDict((ns,[]) for ns in observed),tracks=[])
     return N(tracker=tracker,registry_mode=True,rgbd_registration_mode='strict',rgbd_max_skew_s=0.,
-        require_pose=False,max_age=1.5,last_ns=-1,min_rgb_period_ns=period_ns,processed=0,rejected=0,
+        require_pose=False,max_age=1.5,last_ns=-1,min_rgb_period_ns=period_ns,
         input_lock=threading.RLock(),rgb_receipts={ns:RgbReceipt(0.) for ns in stamps},input_queue_limit=40,
         rgb_skipped_total=0,rgb_ingest_dropped_total=0,
         queues={k:{ns:object() for ns in stamps} for k in ('rgb','depth','ri','di')})
@@ -64,7 +60,7 @@ def test_queue_overflow_counts_only_frames_still_waiting_for_processing():
     for ns in range(60, 101):
         enqueue_rgb(n, ns, object())
     assert n.rgb_ingest_dropped_total == 1
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="evicted"):
         claim_rgb(n, 0, images[0])
 
 

@@ -4,7 +4,9 @@ import argparse,hashlib,json,math,shutil
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import numpy as np
-from tools.rgbd_scene.cameras import set_text
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from aspire_camera.gazebo import set_text
 
 
 def prepare(base,out,person=None,static=False,negative=False,person_pose=None,static_views=None):

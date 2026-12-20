@@ -1,7 +1,6 @@
 """Actual native optimizer boundary regression; no synthetic actuator claim."""
 from pathlib import Path
 import json
-import os
 import subprocess
 import pytest
 

@@ -57,7 +57,7 @@ class NativeDDSTransport(Node):
         self.recording_failures={}
         self.children=[];self.logs=[];self.metadata={};self.waiting={};self.ready=[False]*fleet_size
         self.triggered=False;self.started=False;self.closing=False;self.publishers_by_kind={}
-        self.counts=dict(odom=0,frame=0,feedback=0,execution_grid=0)
+        self.counts=dict(odom=0,frame=0,feedback=0)
         self.fast_stop_feedback=os.environ.get('ASPIRE_FAST_STOP_HANDOFF')=='1'
         if self.fast_stop_feedback:
             self.feedback_pending={}
@@ -90,7 +90,7 @@ class NativeDDSTransport(Node):
             return
         if self.fast_stop_feedback and row.get('type')=='feedback':
             # Feedback is a complete state sample. Keep the latest one per
-            # aircraft outside the odometry/grid queue. Its ROS stamp stays
+            # aircraft outside the odometry/cloud queue. Its ROS stamp stays
             # the gateway's stamp and therefore still expires at the receiver.
             try:
                 i=self._drone_index(row)
@@ -259,7 +259,6 @@ class NativeDDSTransport(Node):
 
     def publish_row(self,row):
         kind=row['type'];i=self._drone_index(row);t=stamp(row['time'])
-        if kind=='execution_grid':return # Native core owns its map; no executor-grid algorithm patch.
         if kind=='odom':
             position,quaternion,velocity=(tuple(map(float,row[k])) for k in ('position','quaternion','velocity'))
             if not all(map(math.isfinite,position+quaternion+velocity)):

@@ -1,5 +1,4 @@
 """Validated local instance segmentation with an explicit artifact contract. No model auto-download or cloud input."""
-import importlib.metadata
 import os
 import time
 import numpy as np

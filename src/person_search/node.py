@@ -12,12 +12,12 @@ import threading
 import time
 
 import numpy as np
-from scipy.spatial.transform import Rotation
 
 from aspire_camera.rgbd_alignment import camera_uses_full_resolution, stamp_ns
 from aspire_interfaces import topics
 from aspire_interfaces.envelope import MASK_DETECTORS
 from .detector_spec import DetectorSpec
+from .perception import capture_age_valid, rgb_pixels
 from .segmentation import person_mask_packet
 
 
@@ -57,45 +57,10 @@ def claim_rgb(node, ns, image):
     return receipt
 
 
-def matrix(transform):
-    t = transform.translation
-    q = transform.rotation
-    xyzw = np.array([q.x, q.y, q.z, q.w])
-    xyz = np.array([t.x, t.y, t.z])
-    if not np.isclose(np.linalg.norm(xyzw), 1, atol=1e-5) or not np.isfinite(xyz).all():
-        raise ValueError("Invalid map TF")
-    result = np.eye(4)
-    result[:3, :3] = Rotation.from_quat(xyzw).as_matrix()
-    result[:3, 3] = xyz
-    return result
-
-
-def rgb_pixels(rgb):
-    if rgb.encoding not in ("rgb8", "bgr8"):
-        raise ValueError("Expected rgb8 or bgr8")
-    data = bytes(rgb.data) if isinstance(rgb.data, list) else rgb.data
-    pixels = np.ndarray((rgb.height, rgb.width, 3), np.uint8, data, strides=(rgb.step, 3, 1))
-    if rgb.encoding == "bgr8":
-        pixels = pixels[:, :, ::-1]
-    return pixels.copy()
-
-
-def capture_age_valid(stamp_ns, now_ns, max_age):
-    return max_age <= 0 or -50_000_000 <= now_ns - stamp_ns <= max_age * 1e9
-
-
-def newest_bracketed_capture(stamps, history, now_ns, max_age):
-    fresh = (ns for ns in stamps if capture_age_valid(ns, now_ns, max_age))
-    if history is None:
-        return max(fresh, default=None)
-    return next((ns for ns in sorted(fresh, reverse=True) if history.brackets(ns * 1e-9)), None)
-
-
-def confirmation_options(mode, old_active_confirmation=False, active_review=False):
-    """Only registry and decoupled presence modes are supported."""
+def confirmation_mode(mode):
     if mode not in ("", "decoupled", "registry"):
         raise ValueError("Unknown confirmation_mode")
-    return (mode or "registry"), False, False
+    return mode or "registry"
 
 
 def _create_detector(backend, weights, manifest):
@@ -128,8 +93,8 @@ def _make_node_class():
     from visualization_msgs.msg import MarkerArray
 
     from aspire_camera.poses import PoseHistory
-    from .bearing import bearing_packet
-    from .presence import LocalizationConfig, PresenceBearings, PresenceConfig, PresenceTracker
+    from aspire_interfaces.bearing import bearing_packet
+    from .presence import LocalizationConfig, PresenceConfig, PresenceTracker
     from .presence_adapter import (
         capture_world,
         process_presence,
@@ -137,7 +102,7 @@ def _make_node_class():
         snapshot_inputs,
     )
     from .registry_evidence import RegistryEvidence
-    from .static_hypothesis import VisibilityConfig
+    from aspire_interfaces.visibility import VisibilityConfig
 
     class PersonSearchNode(Node):
         def __init__(self):
@@ -169,18 +134,15 @@ def _make_node_class():
                 odom_qos = QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT)
                 self.create_subscription(Odometry, "/drone_0/estimated_odometry", self.odom, odom_qos)
 
-            old_confirmation = self.declare_parameter("active_confirmation", False).value
-            mode = self.declare_parameter("confirmation_mode", "").value
+            self.declare_parameter("active_confirmation", False)
             review = self.declare_parameter("active_review", False).value
-            self.confirmation_mode, self.active_review, self.require_request_status = (
-                confirmation_options(mode, old_confirmation, review)
+            self.confirmation_mode = confirmation_mode(
+                self.declare_parameter("confirmation_mode", "").value
             )
             self.registry_mode = self.confirmation_mode == "registry"
             self.review_depth_continuity = (
                 self.registry_mode and os.environ.get("ASPIRE_REVIEW_SOURCE_RETENTION") == "1"
             )
-            self.decoupled = True
-            self.active_confirmation = False
             if review:
                 self.get_logger().warning("Legacy XYZ review is disabled for " + self.confirmation_mode)
 
@@ -201,7 +163,6 @@ def _make_node_class():
             self.detector = _create_detector(self.backend, weights, manifest)
 
             self.semantic_cache = {}
-            self.last_semantic_ns = -1
             self.inference_rgb_ns = None
             self.max_age = self.declare_parameter("max_frame_age_s", 1.5).value
             self.rgbd_registration_mode = self.declare_parameter("rgbd_registration_mode", "strict").value
@@ -233,16 +194,13 @@ def _make_node_class():
                 for name, value in asdict(LocalizationConfig()).items()
             })
             self.tracker = PresenceTracker(visual, localization)
-            self.bearings = PresenceBearings(self.tracker)
 
             self.trace_detector = None
             self.trace_pipeline = None
             if self.registry_mode:
-                self._init_registry(VisibilityConfig)
+                self._init_registry()
 
             self.last_ns = -1
-            self.processed = 0
-            self.rejected = 0
             self.rgb_skipped_total = 0
             self.rgb_ingest_dropped_total = 0
 
@@ -312,7 +270,7 @@ def _make_node_class():
                     dict(kind="detector_runtime", **self.detector.runtime_diagnostics())
                 )
 
-        def _init_registry(self, visibility_cls):
+        def _init_registry(self):
             robot = self.declare_parameter("robot", "uav0").value
             frame_version = self.declare_parameter("coordinate_version", "").value
             aligned = self.declare_parameter("shared_coordinates_reliable", False).value
@@ -341,7 +299,7 @@ def _make_node_class():
                 try:
                     if not self.static_visibility_model:
                         raise ValueError("Visibility requires an explicit calibration/model identity")
-                    self.static_visibility_config = visibility_cls(**json.loads(visibility_json))
+                    self.static_visibility_config = VisibilityConfig(**json.loads(visibility_json))
                 except (TypeError, ValueError) as error:
                     self.get_logger().warning(f"Static visibility disabled: {error}")
             self.pending_visibility = None
@@ -420,53 +378,6 @@ def _make_node_class():
             if self.evidence_dir:
                 self.record_evidence(dict(kind="semantic", **report))
 
-        def publish_semantics(self, ns, frame, rows):
-            report = dict(
-                stamp_ns=ns,
-                rgb_frame=frame,
-                position_frame="map",
-                backend=self.backend,
-                candidates=rows,
-                inference_wall_s=self.semantic_cache[ns][1],
-                published_sim_ns=self.get_clock().now().nanoseconds,
-            )
-            self.publish_candidate_report(report)
-            if not self.annotated_output.get_subscription_count():
-                return
-            with self.input_lock:
-                source = self.queues["rgb"].get(ns)
-            if source is None or ns not in self.semantic_cache:
-                return
-            import cv2
-
-            pixels = rgb_pixels(source)
-            for detection, row in zip(self.semantic_cache[ns][0], rows):
-                color = np.array(
-                    [255, 210, 30] if row["state"] == "unlocalized" else [30, 210, 255]
-                )
-                pixels[detection.mask] = (pixels[detection.mask] * 0.65 + color * 0.35).astype(
-                    np.uint8
-                )
-                x, y, w, h = map(int, detection.box)
-                cv2.rectangle(pixels, (x, y), (x + w, y + h), color.tolist(), 1)
-                cv2.putText(
-                    pixels,
-                    f"person {detection.confidence:.2f} {row['state']}",
-                    (max(0, x - 5), max(12, y - 4)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.28,
-                    color.tolist(),
-                    1,
-                )
-            image = Image()
-            image.header = source.header
-            image.height = source.height
-            image.width = source.width
-            image.encoding = "rgb8"
-            image.step = source.width * 3
-            image.data = pixels.tobytes()
-            self.annotated_output.publish(image)
-
         def record_evidence(self, row):
             try:
                 self.evidence_log.write(json.dumps(row) + "\n")
@@ -510,7 +421,7 @@ def _make_node_class():
                 pose_samples = len(self.pose_history.samples)
                 pose_latest = self.pose_history.samples[-1][0] if self.pose_history.samples else None
                 bracket_available = self.pose_history.brackets(ns * 1e-9)
-                last_bearing_ns = self.bearings.last_ns
+                last_bearing_ns = self.tracker.last_bearing_ns
             row = dict(
                 stamp_ns=ns,
                 now_ns=now,
@@ -582,7 +493,7 @@ def _make_node_class():
             return detections
 
         def publish_bearings(self, now):
-            for report in self.bearings.active(now):
+            for report in self.tracker.active_bearings(now):
                 self.bearing_output.publish(String(data=json.dumps(report)))
                 if report["persistent"] and not self.registry_mode:
                     self.bearing_pub.publish(Float64MultiArray(data=bearing_packet(report)))
@@ -590,7 +501,7 @@ def _make_node_class():
                     self.record_evidence(dict(kind="bearing", **report))
 
         def bearing_capture(self, ns, queues, history):
-            if ns is None or ns <= self.bearings.last_ns or ns not in self.semantic_cache:
+            if ns is None or ns <= self.tracker.last_bearing_ns or ns not in self.semantic_cache:
                 return
             rgb = queues["rgb"].get(ns)
             info = queues["ri"].get(ns)
@@ -613,8 +524,7 @@ def _make_node_class():
                     intrinsics = info.k
                 transform = capture_world(self, rgb.header.frame_id, ns, history, Time)
                 now_s = self.get_clock().now().nanoseconds * 1e-9
-                self.bearings.update(
-                    self.semantic_cache[ns][0],
+                self.tracker.update_bearing(
                     intrinsics,
                     transform,
                     rgb.width,

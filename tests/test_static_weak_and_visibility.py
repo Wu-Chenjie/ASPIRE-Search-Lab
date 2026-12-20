@@ -1,12 +1,9 @@
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from person_search.registry_evidence import RegistryEvidence
-from person_search.static_hypothesis import VisibilityConfig
-from person_search.visibility_evidence import visibility_batch,visibility_ros_arguments
-from test_native_static_events import compile_run
+from aspire_interfaces.visibility import VisibilityConfig, visibility_ros_arguments
+from person_search.visibility_evidence import visibility_batch
+from native_probe import compile_run
 
 
 def test_weak_qualification_upgrade_and_actual_cost_envelopes(tmp_path):

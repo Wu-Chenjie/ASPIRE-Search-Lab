@@ -29,7 +29,7 @@ sys.modules['person_search.yolo']=types.SimpleNamespace(YoloPersonDetector=Stub)
 from person_search.node import main
 main()
 """
-    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','ROS_DOMAIN_ID':'184','PYTHONPATH':str(root/'src')+os.pathsep+str(root/'src/annual_planner/src')+os.pathsep+os.environ.get('PYTHONPATH','')}
+    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','ROS_DOMAIN_ID':'184','PYTHONPATH':str(root/'src')+os.pathsep+os.environ.get('PYTHONPATH','')}
     log=(tmp_path/'node.log').open('w');proc=subprocess.Popen([sys.executable,'-c',script,'--ros-args','-p','use_sim_time:=true','-p','detector_backend:=yolo11n-seg','-p','confirmation_mode:='+mode],env=env,stdout=log,stderr=subprocess.STDOUT)
     rclpy.init(domain_id=184);node=rclpy.create_node('presence_fixture')
     pubs={k:node.create_publisher(c,t,qos_profile_sensor_data) for k,c,t in [('rgb',Image,'/drone_0/rgb/image'),('depth',Image,'/drone_0/depth/image'),('ri',CameraInfo,'/drone_0/rgb/camera_info'),('di',CameraInfo,'/drone_0/depth/camera_info')]}
@@ -97,6 +97,9 @@ main()
         prior_id=latest()['id'];prior_track_count=len(reports[-1]['tracks'])
         for i in range(32,40):capture(i,3.,frame='unavailable_optical')
         assert latest()['xyz'] is None and latest()['bearing_state']=='unavailable'
+        missing_tf = [row for message in semantics for row in message['candidates']
+                      if row['id'] == latest()['id']]
+        assert missing_tf and all(row['xyz'] is None for row in missing_tf)
         assert latest()['visual_state']=='visually_confirmed'
         # Missing RGB geometry breaks certified local continuity, while the new
         # RGB-only source must independently confirm and old history survives.

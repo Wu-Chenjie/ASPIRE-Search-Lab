@@ -1,5 +1,5 @@
 """Owned display/client lifecycle regression, no simulator launch."""
-import os,sys,time,subprocess
+import sys,time,subprocess
 from pathlib import Path
 from types import SimpleNamespace
 import pytest

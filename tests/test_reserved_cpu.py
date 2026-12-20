@@ -1,5 +1,4 @@
 """No new permissions, exact affinity installation and isolated critical child."""
-from pathlib import Path
 import os,sys,json,shutil,subprocess
 from types import SimpleNamespace as NS
 import pytest

@@ -1,6 +1,5 @@
-import json
 from pathlib import Path
-from tools.flight.run import scene
+from tools.scenarios.bundle import scene
 from tools.racer_ros2.configuration import configuration
 
 def test_bounded_profile_keeps_safety_and_explicit_fallback(tmp_path):

@@ -1,7 +1,6 @@
-"""Timestamped estimated poses. Never extrapolate rays beyond measured motion."""
+"""Stationary ground calibration from estimated poses."""
 from collections import deque
 import numpy as np
-from aspire_camera.poses import PoseHistory
 
 
 class GroundOriginWindow:

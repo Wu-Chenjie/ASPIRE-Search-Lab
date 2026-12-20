@@ -1,14 +1,8 @@
 """Independence and evidence-lifetime tests, not detector accuracy claims."""
-import sys
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/'src'),str(ROOT/'src/annual_planner/src')]
 import numpy as np
 import pytest
 from person_search.presence import PresenceTracker
 from person_search.segmentation import PersonMask
-from person_search.node import confirmation_options
-from person_search.bearing import bearing_packet
 
 def detection(conf=.9,box=(10,10,30,80)):
     mask=np.zeros((120,160),bool);x,y,w,h=map(int,box);mask[y:y+h,x:x+w]=True
@@ -91,7 +85,7 @@ def test_wrong_or_stale_transform_does_not_create_current_xyz():
 def test_confirmed_unlocalized_keeps_passive_bearing_without_active_guidance():
     t=PresenceTracker();confirm(t)
     transform=np.eye(4);k=[100.,0,80.,0,100.,60.,0,0,1.]
-    t.update_bearing([],k,transform,160,120,10800000000,10.81,{})
+    t.update_bearing(k,transform,160,120,10800000000,10.81,{})
     assert not t.active_bearings(10.81)
     row=t.report(10.81)['tracks'][0]
     assert row['visual_state']=='visually_confirmed' and row['position'] is None
@@ -101,21 +95,12 @@ def test_confirmed_unlocalized_keeps_passive_bearing_without_active_guidance():
 
 def test_capture_arrival_and_processing_times_are_distinct():
     t=PresenceTracker();confirm(t)
-    t.update_bearing([], [100.,0,80.,0,100.,60.,0,0,1.],np.eye(4),160,120,10800000000,10.9,dict(token='a',arrived=True,time=10.75,observation_proof=dict(token='a',completed_at=10.7)))
+    t.update_bearing([100.,0,80.,0,100.,60.,0,0,1.],np.eye(4),160,120,10800000000,10.9,dict(token='a',arrived=True,time=10.75,observation_proof=dict(token='a',completed_at=10.7)))
     row=t.report(10.95)['tracks'][0]
     assert row['capture_time_s']==pytest.approx(10.8)
     assert row['processing_time_s']==pytest.approx(10.81)
     assert row['last_observation_event_time']==10.7 and row['last_observation_processing_time']==10.9
     assert row['published_processing_time_s']==10.95
-
-def test_explicit_mode_rejects_legacy_modes_and_xyz_review():
-    assert confirmation_options('', False, False) == ('registry', False, False)
-    assert confirmation_options('decoupled', False, False) == ('decoupled', False, False)
-    assert confirmation_options('decoupled', True, True) == ('decoupled', False, False)
-    for bad in ('legacy', 'strict', 'hybrid'):
-        with pytest.raises(ValueError, match='Unknown confirmation_mode'):
-            confirmation_options(bad, False, False)
-
 
 def test_capture_transform_parent_child_and_stamp_are_checked():
     from types import SimpleNamespace as N
@@ -143,10 +128,3 @@ def test_independent_reporting_never_turns_visual_track_ids_into_true_people():
     assert positive['confirmed_people'] is None and positive['evaluator_ground_truth_people_total']==1
     empty=audit_presence(telemetry,dict(person=None))
     assert empty['false_confirmed_tracks']==1 and empty['confirmed_people'] is None
-
-
-def test_future_latest_capture_does_not_starve_available_valid_evidence():
-    from person_search.node import newest_bracketed_capture
-    assert newest_bracketed_capture([10_000_000_000,11_000_000_000],None,10_200_000_000,.75)==10_000_000_000
-    assert newest_bracketed_capture([10_000_000_000,11_000_000_000],None,10_900_000_000,.75) is None
-    assert newest_bracketed_capture([11_000_000_000],None,11_100_000_000,.75)==11_000_000_000

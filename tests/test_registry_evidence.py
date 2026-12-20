@@ -1,11 +1,6 @@
 """Perception wire lifetime checks; synthetic surfaces are not accuracy evidence."""
-import sys
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/"src"),str(ROOT/"src/annual_planner/src")]
-import numpy as np
 from person_search.presence import PresenceTracker
 from person_search.registry_evidence import RegistryEvidence
-from person_search.node import confirmation_options
 from test_surface_components import sample,K,T
 from person_search.surface import localize_surfaces
 
@@ -27,12 +22,6 @@ def test_registry_wire_visual_presence_sequence_and_current_geometry_are_separat
     assert tracker.tracks[0].captures==support
     assert tracker.tracks[0].last_reliable_location['history_only']
     assert wire.robot=='uav0' and not row['shared_aligned']
-
-def test_registry_mode_is_explicit_and_never_enables_legacy_xyz_review():
-    assert confirmation_options('registry',False,False)==('registry',False,False)
-    assert confirmation_options('registry',True,True)==('registry',False,False)
-
-
 
 def test_expired_fusion_cannot_create_a_visibility_anchor():
     tracker = PresenceTracker()
@@ -80,7 +69,7 @@ def test_historical_bearing_keeps_its_capture_support_and_never_binds_to_adjacen
     detection,_=sample()
     old_ns,new_ns=10_000_000_000,10_000_000_001
     tracker.observe_rgb([detection],old_ns,320,240,10.01)
-    tracker.update_bearing([],K,T,320,240,old_ns,10.01,{})
+    tracker.update_bearing(K,T,320,240,old_ns,10.01,{})
     tracker.observe_rgb([detection],new_ns,320,240,10.02)
     current=wire.batch(tracker,new_ns,10.02)['observations'][0]
     historical=wire.batch(tracker,old_ns,10.02)['observations'][0]

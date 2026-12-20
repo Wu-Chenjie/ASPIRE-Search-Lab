@@ -1,7 +1,7 @@
 """Exact required helper subset from original Annual-Planner; no alternate planner."""
 import math
 import numpy as np
-from .sensor_geometry import DEPTH_TRANSLATION, DEPTH_HORIZONTAL_FOV, DEPTH_PITCH_LIMIT
+from aspire_camera.mount import DEPTH_TRANSLATION, DEPTH_HORIZONTAL_FOV, DEPTH_PITCH_LIMIT
 
 
 def visible_cells(runtime, position, yaw, fov=None, radius=4.5, *, azimuth_samples=None, pitch_samples=13):

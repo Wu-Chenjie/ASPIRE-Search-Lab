@@ -1,26 +1,12 @@
 """Host C++ contracts; no ROS, planner, control, flight or GPU claims."""
 import json
 import re
-import shutil
 import subprocess
-from pathlib import Path
-import pytest
 from test_navigation_support import feed
 from person_search.presence import PresenceTracker
 from person_search.registry_evidence import RegistryEvidence
 
-ROOT=Path(__file__).resolve().parents[1]
-HEADERS=ROOT/'tools/flight/overlays'
-
-
-def compile_run(tmp_path, source, stdin=''):
-    compiler=shutil.which('c++')
-    if not compiler: pytest.skip('C++ compiler unavailable')
-    cpp=tmp_path/'probe.cpp';cpp.write_text(source)
-    binary=tmp_path/'probe'
-    result=subprocess.run([compiler,'-std=c++17','-pthread','-O2','-I',str(HEADERS),str(cpp),'-o',str(binary)],capture_output=True,text=True)
-    assert result.returncode==0,result.stderr
-    return subprocess.run([str(binary)],input=stdin,check=True,capture_output=True,text=True)
+from native_probe import ROOT, HEADERS, compile_run
 
 
 def test_actual_producer_fields_are_in_native_strict_allowlist():
@@ -30,14 +16,9 @@ def test_actual_producer_fields_are_in_native_strict_allowlist():
     block=source.split('static const std::set<std::string> fields{')[1].split('};')[0]
     fields=set(re.findall(r'"([a-z_]+)"',block))
     assert set(packet['observations'][0])<=fields
-    assert 'unsupported_navigation_support_policy' in source
 
 
-def test_real_json_parser_accepts_python_packet_when_boost_available(tmp_path):
-    compiler=shutil.which('c++')
-    if not compiler:pytest.skip('C++ compiler unavailable')
-    probe=subprocess.run([compiler,'-std=c++17','-x','c++','-fsyntax-only','-'],input='#include <boost/property_tree/json_parser.hpp>\n',text=True,capture_output=True)
-    if probe.returncode:pytest.skip('Existing environment lacks Boost headers; real JSON parser unverified')
+def test_real_json_parser_accepts_python_packet(tmp_path, boost_headers):
     t=PresenceTracker();wire=RegistryEvidence(session='contract')
     for stamp in (1.,1.2,1.4):packet=feed(t,wire,.6,stamp)
     # Synthetic surface only for the protocol contract, not a measured person.
@@ -45,7 +26,7 @@ def test_real_json_parser_accepts_python_packet_when_boost_available(tmp_path):
     row.update(has_position=True,localization_state='reliable',px=0.,py=0.,pz=3.,radius_m=.1)
     import numpy as np
     from types import SimpleNamespace
-    from person_search.static_hypothesis import VisibilityConfig
+    from aspire_interfaces.visibility import VisibilityConfig
     from person_search.visibility_evidence import visibility_batch
     wire.last_qualified[1]=dict(xyz=[0.,0.,3.],radius_m=.1,capture_time_s=1.4)
     visibility=visibility_batch(wire,SimpleNamespace(frames={}),2_000_000_000,
@@ -56,6 +37,13 @@ def test_real_json_parser_accepts_python_packet_when_boost_available(tmp_path):
 #include <cassert>
 #include <iostream>
 int main(){std::string text;std::getline(std::cin,text);racer_task::TargetRegistry r;
+ auto observation = racer_task::parseTargetTree(text).get_child("observations").front().second;
+ assert(racer_task::readTargetObservation(observation).support_policy=="navigation_rgb_v1");
+ observation.put("support_policy","invalid");
+ try { racer_task::readTargetObservation(observation); assert(false); }
+ catch(const std::runtime_error& error) {
+   assert(std::string(error.what())=="unsupported_navigation_support_policy");
+ }
  racer_task::processTargetJSON(r,text,1.41);assert(r.records.size()==1);
  racer_task::StaticGuidanceEvents q;q.sync(r,1.41);assert(q.stats().pending==1);
  auto w=q.start();assert(w&&w->evidence.support==3);assert(q.finish(w->token));
@@ -193,10 +181,7 @@ def test_generated_overlay_headers_compile_in_actual_layout(tmp_path):
     assert 'suppressConfirmedGuidance(registry,kv.first,policy,ep_->drone_id_-1,id)' in manager
     assert 'audit_only' in manager
     # Build the actual generated header; catches source-vs-overlay include names.
-    compiler=shutil.which('c++')
-    if not compiler:pytest.skip('C++ compiler unavailable')
-    source=tmp_path/'generated.cpp'
-    source.write_text('#include "static_guidance_events.hpp"\nint main(){racer_task::StaticGuidanceEvents q;return q.stats().pending;}\n')
-    subprocess.run([compiler,'-std=c++17','-pthread','-I',str(core/'include/exploration_manager'),
-                    str(source),'-o',str(tmp_path/'generated')],check=True,capture_output=True,text=True)
-    subprocess.run([str(tmp_path/'generated')],check=True)
+    compile_run(tmp_path, """
+#include "static_guidance_events.hpp"
+int main(){racer_task::StaticGuidanceEvents q;return q.stats().pending;}
+""", headers=core / "include/exploration_manager")

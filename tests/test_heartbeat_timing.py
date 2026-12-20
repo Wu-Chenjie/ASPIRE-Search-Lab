@@ -6,7 +6,9 @@ import pytest
 pytest.importorskip('rclpy');pytest.importorskip('px4_msgs')
 from builtin_interfaces.msg import Time
 from px4_msgs.msg import VehicleAttitude,VehicleStatus,EstimatorStatusFlags
-from test_px4_bridge import bridge,reference
+import test_px4_bridge as px4
+
+bridge = px4.bridge
 
 
 class Stream:
@@ -16,7 +18,7 @@ class Stream:
         monkeypatch.setattr(time,'monotonic',lambda:self.wall)
         monkeypatch.setattr(node,'get_clock',lambda:SimpleNamespace(now=lambda:SimpleNamespace(nanoseconds=round(self.sim*1e9))))
         node.flags_wall=node.position_wall=node.attitude_wall=node.status_wall=100.
-        node.flags_time=node.status_time=10.;node.reference_wall=100.;node.trajectory(reference())
+        node.flags_time=node.status_time=10.;node.reference_wall=100.;node.trajectory(px4.reference())
         node.tick()
 
     def step(self,*,stop=(),aligned=True,paused=False):
@@ -31,7 +33,7 @@ class Stream:
         if due('status',.1):node.vehicle_status(VehicleStatus(timestamp=stamp,arming_state=VehicleStatus.ARMING_STATE_ARMED,nav_state=VehicleStatus.NAVIGATION_STATE_OFFBOARD,pre_flight_checks_pass=True))
         if due('position',.008):self.position.timestamp_sample=stamp;node.local_position(self.position)
         if not paused and 'reference' not in stop:
-            r=reference();ns=round(self.sim*1e9);r.header.stamp=Time(sec=ns//10**9,nanosec=ns%10**9);node.trajectory(r)
+            r=px4.reference();ns=round(self.sim*1e9);r.header.stamp=Time(sec=ns//10**9,nanosec=ns%10**9);node.trajectory(r)
         before=node.heartbeat_count;node.tick();row=dict(wall_elapsed=self.wall-100.,sim=self.sim,sent=node.heartbeat_count>before,reason=node.reason,**node.heartbeat_diagnostics.last_snapshot);self.rows.append(row);return row
 
     def run(self,seconds,**kwargs):

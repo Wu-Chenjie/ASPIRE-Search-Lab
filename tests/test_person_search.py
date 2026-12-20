@@ -1,26 +1,28 @@
 """Regression tests for person_search's public mainline contracts."""
+
 from types import SimpleNamespace as S
 import numpy as np
 import pytest
 
-from person_search.node import (
-    claim_rgb,
-    confirmation_options,
-    enqueue_rgb,
+from aspire_camera.point_cloud import cloud, validate_transform
+from aspire_camera.poses import PoseHistory
+from person_search.node import confirmation_mode
+from person_search.perception import (
+    capture_age_valid,
     matrix,
     newest_bracketed_capture,
+    person_depth_pixels,
     rgb_pixels,
 )
-from person_search.perception import Candidate, cloud, person_depth_pixels, validate_transform
 
 
-def test_confirmation_options_accepts_only_registry_and_decoupled():
-    assert confirmation_options("", False, False) == ("registry", False, False)
-    assert confirmation_options("registry", True, True) == ("registry", False, False)
-    assert confirmation_options("decoupled", True, True) == ("decoupled", False, False)
+def test_confirmation_mode_defaults_to_registry_and_rejects_retired_modes():
+    assert confirmation_mode("") == "registry"
+    for mode in ("registry", "decoupled"):
+        assert confirmation_mode(mode) == mode
     for bad in ("legacy", "strict", "hybrid", "unknown"):
         with pytest.raises(ValueError, match="Unknown confirmation_mode"):
-            confirmation_options(bad, False, False)
+            confirmation_mode(bad)
 
 
 def test_transform_and_projection_use_optical_axes_and_fail_closed():
@@ -33,11 +35,9 @@ def test_transform_and_projection_use_optical_axes_and_fail_closed():
     np.testing.assert_allclose(p[1, 2], [5, 0, 3])
 
 
-def test_person_depth_range_and_candidate_dataclass():
+def test_person_depth_range_excludes_endpoints_and_invalid_pixels():
     depth = np.array([[0.0, 0.25, 1.5, 7.9, 8.0, np.nan]])
     assert person_depth_pixels(depth).tolist() == [[False, False, True, True, False, False]]
-    cand = Candidate(np.array([4.0, 0.0, 1.0]), np.ones((2, 2), bool), (0, 0, 2, 2), True, 0.9, 4.0, 0.1)
-    assert cand.semantic and cand.depth_m == 4.0
 
 
 def test_map_tf_quaternion_must_be_valid():
@@ -58,19 +58,26 @@ def test_rgb_pixels_converts_bgr_to_rgb_and_rejects_unknown_encoding():
         rgb_pixels(S(height=1, width=1, step=3, encoding="mono8", data=b"\0"))
 
 
-def test_rgb_queue_counts_only_unstarted_evictions():
-    node = S(queues={"rgb": {}}, rgb_receipts={}, input_queue_limit=2, rgb_ingest_dropped_total=0)
-    first, second, third = object(), object(), object()
-    enqueue_rgb(node, 1, first)
-    claim_rgb(node, 1, first)
-    enqueue_rgb(node, 2, second)
-    enqueue_rgb(node, 3, third)
-    assert node.rgb_ingest_dropped_total == 0
-    enqueue_rgb(node, 4, object())
-    assert node.rgb_ingest_dropped_total == 1
-    with pytest.raises(ValueError, match="evicted"):
-        claim_rgb(node, 1, first)
-
-
 def test_newest_bracketed_capture_without_history_selects_latest_fresh():
-    assert newest_bracketed_capture([10_000_000_000, 10_200_000_000, 12_000_000_000], None, 10_300_000_000, 0.75) == 10_200_000_000
+    stamps = [10_000_000_000, 10_200_000_000, 12_000_000_000]
+    assert newest_bracketed_capture(stamps, None, 10_300_000_000, 0.75) == 10_200_000_000
+    assert newest_bracketed_capture(stamps, None, 11_300_000_000, 0.75) is None
+
+
+def test_newest_image_waits_for_bracket_without_starving_previous_pair():
+    h = PoseHistory()
+    h.add(10.0, [0, 0, 1], [0, 0, 0, 1])
+    h.add(10.02, [0.01, 0, 1], [0, 0, 0, 1])
+    assert (
+        newest_bracketed_capture([10_010_000_000, 10_050_000_000], h, 10_060_000_000, 0.75)
+        == 10_010_000_000
+    )
+    assert newest_bracketed_capture([10_010_000_000], h, 11_000_000_000, 0.75) is None
+
+
+def test_capture_age_uses_inclusive_nanosecond_boundaries():
+    stamp = 1_700_000_000_000_000_000
+    assert capture_age_valid(stamp, stamp + 750_000_000, 0.75)
+    assert not capture_age_valid(stamp, stamp + 750_000_001, 0.75)
+    assert capture_age_valid(stamp, stamp - 50_000_000, 0.75)
+    assert not capture_age_valid(stamp, stamp - 50_000_001, 0.75)

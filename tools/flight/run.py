@@ -27,9 +27,7 @@ from aspire_interfaces.visibility import visibility_ros_arguments
 from tools.flight.runtime.config import (
     build_arg_parser,
     prepare_runtime_config,
-    scene_real_time_factor,
     validate_cli_args,
-    validate_flight_scene,
 )
 from tools.flight.runtime.cpu_profile import CPUProfile
 from tools.flight.runtime.gazebo_guard import (
@@ -51,17 +49,6 @@ from tools.flight.runtime.telemetry import (
     compact_track_report,
     save_rgbd_snapshot,
 )
-from tools.scenarios.bundle import scene
-
-__all__ = [
-    "OPTIONAL_PROCESSES",
-    "ROOT",
-    "compact_track_report",
-    "main",
-    "scene",
-    "scene_real_time_factor",
-    "validate_flight_scene",
-]
 
 
 def main():
@@ -121,7 +108,6 @@ def main():
         warn,
         weights_sha256,
         manifest_sha256,
-        scene_fn=scene,
     )
     wall_watchdog_seconds = args.wall_watchdog_seconds
     startup_watchdog = StartupDeadline(real_time_factor=rtf if args.budget_clock == "sim" else 1.0)

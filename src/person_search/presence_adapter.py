@@ -3,7 +3,7 @@
 from bisect import bisect_left
 import json
 import numpy as np
-from .node import matrix, rgb_pixels, newest_bracketed_capture, capture_age_valid
+from .perception import matrix, rgb_pixels, newest_bracketed_capture, capture_age_valid
 from .segmentation import localize_masks
 from aspire_camera.rgbd_alignment import require_registered_pair, stamp_ns
 
@@ -379,7 +379,6 @@ def process_presence(node, queues, history, *, selected=None):
                     node.timing(ns, "rgb_presence_consumed")
                 else:
                     node.timing(ns, "rgb_presence_rejected", "outside_original_capture_age_gate")
-            node.last_semantic_ns = max(node.last_semantic_ns, ns)
         except (ValueError, RuntimeError, OSError, OpenCVError) as e:
             node.timing(ns, "rgb_rejected", str(e))
             publish_presence(node)
@@ -415,7 +414,7 @@ def process_presence(node, queues, history, *, selected=None):
                         kept, data, intrinsics, transform, registration_quality=registration_quality
                     )
                 else:
-                    kept_rows, _ = localize_masks(kept, data, intrinsics, transform)
+                    kept_rows = localize_masks(kept, data, intrinsics, transform)
                 # Keep the detector indices used by the tracks and evidence files.
                 rows = [None] * len(detections)
                 for i, row in zip(indices, kept_rows):
@@ -443,7 +442,6 @@ def process_presence(node, queues, history, *, selected=None):
                         node.static_visibility_config,
                         node.static_visibility_model,
                     )
-                node.processed += 1
                 node.timing(geo_ns, "accepted")
                 if node.trace_detector is not None:
                     trace_input = rgb, data, intrinsics, transform, registration_quality
@@ -462,7 +460,6 @@ def process_presence(node, queues, history, *, selected=None):
                         registration_json=json.dumps(registration_quality),
                     )
             except (ValueError, RuntimeError, OSError, OpenCVError, TransformException) as e:
-                node.rejected += 1
                 tracker.reject_localization(
                     geo_ns, node.get_clock().now().nanoseconds * 1e-9, str(e)
                 )

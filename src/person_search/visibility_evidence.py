@@ -6,7 +6,6 @@ A historical visible surface is not a body centre or a full target volume.
 from itertools import islice
 from math import gcd
 from .static_hypothesis import projected_visibility, visibility_capture, Visibility
-from aspire_interfaces.visibility import visibility_ros_arguments
 
 
 def visibility_batch(evidence,tracker,ns,depth,k,transform,now,config,model_id):

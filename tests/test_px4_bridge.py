@@ -179,7 +179,7 @@ def test_duplicate_and_reordered_attitude_never_refresh_watchdog(bridge, sample)
 
 @pytest.mark.parametrize('missing_left', [False, True])
 def test_fresh_estimates_without_a_valid_bracket_never_publish(bridge, missing_left):
-    from annual_runtime.pose_history import PoseHistory
+    from aspire_camera.poses import PoseHistory
     node,m=bridge
     if missing_left: node.attitude_history=PoseHistory()
     node.get_clock=lambda:SimpleNamespace(now=lambda:SimpleNamespace(nanoseconds=10_200_000_000))

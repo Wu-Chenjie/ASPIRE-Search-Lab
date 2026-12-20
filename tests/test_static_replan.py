@@ -1,6 +1,6 @@
 """Executable host scheduling contracts, not ROS or flight certification."""
 import subprocess
-from test_native_static_events import compile_run, ROOT
+from native_probe import compile_run, ROOT
 
 
 def test_event_retry_and_publication_transaction(tmp_path):

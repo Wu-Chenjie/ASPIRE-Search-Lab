@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.spatial.transform import Rotation
-from annual_runtime.pose_history import PoseHistory
+from aspire_camera.poses import PoseHistory
 
 
 def test_interpolation_crosses_yaw_wrap_and_uses_measured_bracket():

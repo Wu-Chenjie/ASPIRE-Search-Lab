@@ -10,12 +10,12 @@ import numpy as np
 from .confirmation_quality import (
     box_iou,
     mask_iou,
-    quality_rejections,
+    surface_rejections,
     SURFACE_FRACTIONS,
     validate_thresholds,
 )
 from .bearing import bearing_camera, calibrated_bearing, completed_observation
-from .perception import validate_transform
+from aspire_camera.point_cloud import validate_transform
 from .depth_continuity import measured_support, depth_support_matches
 
 
@@ -145,17 +145,6 @@ def mask_support(mask):
     return (mask, size) if mask.ndim == 2 and size else None
 
 
-def mask_overlap(previous_mask, current_mask, previous_view, current_view):
-    a, b = mask_support(previous_mask), mask_support(current_mask)
-    if a is None or b is None or a[0].shape != b[0].shape:
-        return None
-    projection = rotation_projection(previous_view, current_view)
-    if projection is None:
-        return np.count_nonzero(a[0] & b[0]) / min(a[1], b[1])
-    image = projected_mask(a[0], projection)
-    return np.count_nonzero(image & b[0]) / max(1, min(np.count_nonzero(image), b[1]))
-
-
 def capture_support(hits, capture, confidence, config):
     pruned = [s for s in hits if capture <= s + config.max_gap_s]
     return pruned + [capture] if confidence >= config.min_confidence else pruned
@@ -228,19 +217,7 @@ class LocalizationConfig:
         q = dict(row.get("quality", {}))
         if row.get("localization_state") != "localized_surface" or row.get("xyz") is None:
             return [row.get("depth_reason") or "no_surface_measurement"], q
-        reasons = quality_rejections(
-            self,
-            q,
-            (
-                ("depth_pixels", True),
-                ("valid_depth_fraction", True),
-                ("depth_span_m", False),
-                ("boundary_valid_fraction", True),
-                ("boundary_near_fraction", False),
-                ("foreground_occlusion_fraction", False),
-            ),
-            row,
-        )
+        reasons = surface_rejections(self, q, row)
         xyz = np.asarray(row["xyz"], float)
         if xyz.shape != (3,) or not np.isfinite(xyz).all():
             reasons.append("nonfinite_surface_point")
@@ -753,7 +730,7 @@ class PresenceTracker:
             t.bearing_reason = reason
 
     def update_bearing(
-        self, detections, k, transform, width, height, stamp_ns, processing_s, execution
+        self, k, transform, width, height, stamp_ns, processing_s, execution
     ):
         if stamp_ns <= self.last_bearing_ns:
             return
@@ -771,7 +748,7 @@ class PresenceTracker:
         for a in rows:
             t = self.at(a["track_id"])
             try:
-                geom = calibrated_bearing(a["box"], camera, width, height, validated_box=True)
+                geom = calibrated_bearing(a["box"], camera, width, height)
             except ValueError as e:
                 t.bearing_state = "unavailable"
                 t.bearing_reason = str(e)
@@ -945,18 +922,3 @@ class PresenceTracker:
                 )
             )
         return reports
-
-
-class PresenceBearings:
-    def __init__(self, tracker):
-        self.tracker = tracker
-
-    @property
-    def last_ns(self):
-        return self.tracker.last_bearing_ns
-
-    def update(self, *args):
-        return self.tracker.update_bearing(*args)
-
-    def active(self, now):
-        return self.tracker.active_bearings(now)

@@ -1,8 +1,4 @@
 """Projection stride is the sampling density knob for narrow obstacle coverage."""
-import sys
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/'src'),str(ROOT/'src/annual_planner/src')]
 import numpy as np
 import pytest
 from aspire_camera.depth_projection import project_depth, SENSOR_TRANSLATION

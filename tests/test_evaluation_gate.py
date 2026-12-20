@@ -1,7 +1,4 @@
 import copy
-import sys
-from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from person_search.evaluation_gate import evaluate_claim,protocol_digest,SHARED_HASHES
 
 

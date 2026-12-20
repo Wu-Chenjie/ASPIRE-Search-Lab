@@ -2,24 +2,16 @@
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from native_probe import ROOT, STRICT, TESTS, compile_run
 
 
 def test_distinct_authorization_rejections_enter_bounded_real_cpp_policy(tmp_path):
-    compiler = shutil.which('c++')
-    if compiler is None:
-        pytest.skip('C++ compiler unavailable')
-    binary = tmp_path/'authorization-recovery'
-    subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-I', str(ROOT/'tools/flight/overlays'), str(ROOT/'tests/authorization_recovery_test.cpp'),
-                    '-o', str(binary)], check=True, capture_output=True, text=True)
-    result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+    result = compile_run(tmp_path, TESTS / "authorization_recovery_test.cpp", flags=STRICT)
     assert 'trigger=3 recovery_attempts=9 duplicate_feedback=300 activation_only_reset=1' in result.stdout
 
 
@@ -86,9 +78,6 @@ def test_execution_safety_build_installs_real_fsm_callback_probe(tmp_path):
 
 
 def test_collision_receipt_dispatch_at_generated_cpp_callback(tmp_path):
-    compiler = shutil.which('c++')
-    if compiler is None:
-        pytest.skip('C++ compiler unavailable')
     build = tmp_path/'native'
     generate(build, '--execution-safety')
     core = build/'src/racer_core'
@@ -180,11 +169,7 @@ int main() {
     assert(f.dispatched==2 && f.planner.calls==2);
 }
 ''')
-    binary = tmp_path/'collision-feedback'
-    subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-I', str(core/'include'), str(source), '-o', str(binary)],
-                   check=True, capture_output=True, text=True)
-    subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+    compile_run(tmp_path, source, headers=core / "include", flags=STRICT)
 
 
 def test_real_ros_native_authorization_recovery_callback(tmp_path):

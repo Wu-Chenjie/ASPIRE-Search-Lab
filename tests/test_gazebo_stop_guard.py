@@ -1,7 +1,7 @@
 """Guard integrity, unmodified parent environment and fail-closed real mapping."""
 from pathlib import Path
 from types import SimpleNamespace as NS
-import json,os,sys,subprocess
+import json,os,subprocess
 import pytest
 
 @pytest.fixture

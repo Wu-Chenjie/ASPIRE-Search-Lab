@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import yaml
 
 from aspire_interfaces.topics import camera_topic
-from tools.flight.run import validate_flight_scene
+from tools.flight.runtime.config import validate_flight_scene
 from tools.scenarios.room import DEFAULT_SPEC
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,7 +139,6 @@ class BlockPlanner:
             raise AssertionError('visual processing imports ' + name)
 sys.meta_path.insert(0, BlockPlanner())
 from person_search import node, presence_adapter, registry_evidence
-assert node.confirmation_options('registry', False, False)[1] is False
 """
     subprocess.run(
         [sys.executable, "-c", code],

@@ -1,6 +1,5 @@
 """Reject unsafe RGB-pixel/depth indexing when time or geometry changes."""
 from types import SimpleNamespace as S
-import copy
 import numpy as np
 import pytest
 from aspire_camera.rgbd_alignment import require_registered_pair

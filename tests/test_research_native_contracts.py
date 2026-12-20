@@ -1,5 +1,5 @@
 """Native alignment, bounded component review and ownership semantics."""
-from test_native_static_events import compile_run
+from native_probe import compile_run
 
 def test_peer_alignment_clock_epoch_uncertainty_and_origin_replay(tmp_path):
     compile_run(tmp_path,r'''#include "target_registry.hpp"

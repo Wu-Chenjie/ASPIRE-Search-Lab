@@ -1,24 +1,16 @@
 """Same-request bounded native lifecycle; no simulated flight claims."""
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from native_probe import ROOT, STRICT, TESTS, compile_run
 
 
 def test_real_cpp_review_lifecycle_and_cancel_protocol(tmp_path):
-    compiler = shutil.which('c++')
-    if compiler is None:
-        pytest.skip('C++ compiler unavailable')
-    binary = tmp_path/'review-continuation-policy'
-    subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-I', str(ROOT/'tools/flight/overlays'), str(ROOT/'tests/review_continuation_test.cpp'),
-                    '-o', str(binary)], check=True, capture_output=True, text=True)
-    result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+    result = compile_run(tmp_path, TESTS / "review_continuation_test.cpp", flags=STRICT)
     assert 'same_request_three_segments=1 budgets_no_reset=1 fresh_matching_done=1 exact_integer_identity=1 deferred_cancel=1' in result.stdout
 
 
@@ -52,7 +44,6 @@ def test_overlay_build_preserves_planner_and_execution_authorization(tmp_path):
     core = build/'src/racer_core'
     s=(core/'src/exploration_manager/fast_exploration_fsm.cpp').read_text()
     assert 'if(!task_review_continuation_)task_review_pending_=false;' in s
-    assert 'bounded same-request review continuation' in s
     assert 'if(taskReviewContinuationTick())return;' in s
     feedback=s.split('void FastExplorationFSM::executionFeedback(')[1].split('void FastExplorationFSM::swarmTrajTimerCallback')[0]
     assert 'const double received_at=racer_ros::Time::now().toSec();' in feedback
@@ -64,11 +55,6 @@ def test_overlay_build_preserves_planner_and_execution_authorization(tmp_path):
     assert 'proposed_duration_exceeds_remaining_budget' in s
     assert 'task_review_continuation_probe' in (core/'CMakeLists.txt').read_text()
     assert json.loads((build/'task-overlay.json').read_text())['execution_safety']
-    from tools.flight.overlays.review_continuation_overlay import apply
-    import inspect
-    source=inspect.getsource(apply)
-    assert 'src/exploration_manager/fast_exploration_fsm.cpp' in source
-    assert 'src/plan_env/' not in source and 'src/plan_manage/' not in source
 
 
 def test_real_ros_native_review_callback(tmp_path):

@@ -1,8 +1,4 @@
 """Conservative static-person RGB identity during camera rotation; no depth/truth."""
-import sys
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/'src')]
 import numpy as np
 from scipy.spatial.transform import Rotation
 from person_search.presence import PresenceTracker,association_view,rotated_box

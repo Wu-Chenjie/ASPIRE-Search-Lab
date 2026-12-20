@@ -4,7 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-sys.path[:0]=[str(Path(__file__).resolve().parents[1]),str(Path(__file__).resolve().parents[1]/'src')]
 from aspire_planning.static_pair import apply_static_settings, prepare_pair, common_runtime_digest
 
 ROOT=Path(__file__).resolve().parents[1]

@@ -1,6 +1,5 @@
 """ROS component evidence test only. No PX4, Gazebo, new scene or flight."""
 import json,os,time
-from pathlib import Path
 from types import SimpleNamespace as N
 import numpy as np
 import pytest
@@ -99,12 +98,15 @@ def test_surface_display_keeps_first_measured_point_across_frames():
     np.testing.assert_array_equal(read_points_numpy(published[0]), expected)
 
 # Reuse the real callback harness, not a running aircraft.
-from test_execution_safety_ros import executor,activate,snapshot,observation,set_odometry
+import test_execution_safety_ros as safety
+
+executor = safety.executor
+
 
 def test_real_safety_callback_preserves_rejection_and_captures_query(executor,tmp_path):
-    node=executor.node;activate(executor);ring=EvidenceRing(tmp_path,0,'executor',post_records=4);node.map_evidence=ring
+    node=executor.node;safety.activate(executor);ring=EvidenceRing(tmp_path,0,'executor',post_records=4);node.map_evidence=ring
     node.map_evidence_pub=N(publish=lambda message:None)
-    index=node.safety_replica.map.indices(node.ref).tolist();observation(executor,[index],sequence=99)
+    index=node.safety_replica.map.indices(node.ref).tolist();safety.observation(executor,[index],sequence=99)
     node.safety_dirty=True;node.check_execution_safety(executor.now())
     assert node.safety_fault and not node.arrived
     for i in range(4):node.check_execution_safety(executor.now()+(i+1)*.02)

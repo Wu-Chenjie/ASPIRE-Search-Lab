@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import re
 import warnings
-from aspire_interfaces.envelope import MASK_DETECTORS
 
 
 @dataclass(frozen=True)

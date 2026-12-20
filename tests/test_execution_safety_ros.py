@@ -493,7 +493,7 @@ def test_stopping_reserve_budget_uses_monotonic_not_frozen_ros_clock(executor, m
     node = executor.node
     activate(executor, progress=1.)
     called = []
-    monkeypatch.setattr(executor_module, 'stopping_reserve', lambda *a, **kw: called.append(True))
+    monkeypatch.setattr('core.planning.execution_safety.stopping_reserve', lambda *a, **kw: called.append(True))
     sim_before = executor.now()
     executor.wall[0] += elapsed
     node.check_execution_safety(sim_before)
@@ -581,7 +581,7 @@ def test_handoff_rejection_keeps_predecessor_and_rechecks_before_resuming(execut
 
 def test_required_brake_overrun_applies_stop_without_wall_clock_kill(executor, monkeypatch):
     node = executor.node
-    original = activate(executor)
+    activate(executor)
     state = np.ones(node.safety_replica.map.shape, dtype=np.uint8)
     state[29:34, 44:49, 2:10] = 5
     state[31, 46, 4:8] = 6
@@ -599,7 +599,7 @@ def test_required_brake_overrun_applies_stop_without_wall_clock_kill(executor, m
 
 def test_activation_allows_slow_wall_clock_when_sim_maps_are_fresh(executor, monkeypatch):
     node = executor.node
-    monkeypatch.setattr(executor_module, 'stopping_reserve', lambda *a, **kw: pytest.fail('unexpected duplicate stopping_reserve'))
+    monkeypatch.setattr('core.planning.execution_safety.stopping_reserve', lambda *a, **kw: pytest.fail('unexpected duplicate stopping_reserve'))
     node.command(command_message(executor.curve))
     assert node.curve is not None and node.token == 'native-test-1'
 

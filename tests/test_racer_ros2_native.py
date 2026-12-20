@@ -1,5 +1,4 @@
 """Native Jazzy checks: paused simulation clock, DDS observations and LKH service."""
-import os
 from pathlib import Path
 import subprocess
 import time
@@ -43,7 +42,7 @@ def test_cpp_timer_uses_simulation_clock_and_native_parameters(node):
     binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/runtime_probe'
     child=subprocess.Popen([str(binary),'--ros-args','-p','use_sim_time:=true','-p','probe.value:=7.5'],stdout=subprocess.DEVNULL)
     rows=[]
-    sub=node.create_subscription(Float64MultiArray,'/racer_port_probe',lambda m:rows.append(list(m.data)),10)
+    node.create_subscription(Float64MultiArray,'/racer_port_probe',lambda m:rows.append(list(m.data)),10)
     clock=node.create_publisher(Clock,'/clock',10)
     try:
         spin_until(node,lambda:clock.get_subscription_count()>0)
@@ -66,8 +65,8 @@ def test_dds_preserves_measured_cloud_origin_and_exact_timestamp(node,tmp_path,m
     from tools.racer_ros2.transport import NativeDDSTransport
     transport=NativeDDSTransport(tmp_path/'native')
     clouds=[];poses=[]
-    sub=node.create_subscription(PointCloud2,'/baseline/cloud_0',clouds.append,20)
-    pose_sub=node.create_subscription(PoseStamped,'/baseline/sensor_0',poses.append,20)
+    node.create_subscription(PointCloud2,'/baseline/cloud_0',clouds.append,20)
+    node.create_subscription(PoseStamped,'/baseline/sensor_0',poses.append,20)
     try:
         spin_until(node,lambda:transport.publishers_by_kind['cloud',0].get_subscription_count()>0 and transport.publishers_by_kind['sensor',0].get_subscription_count()>0)
         transport.publish_row({'type':'frame','drone':0,'time':12.123456789,'origin':[1.,2.,3.], 'points':[[4.,5.,6.]]})
@@ -96,7 +95,7 @@ def test_stop_feedback_keeps_latest_stamp_outside_full_transport_queue(node,tmp_
         spin_until(node,lambda:transport.publishers_by_kind['feedback',0].get_subscription_count()>0)
         transport.started=True
         for _ in range(transport.outgoing.maxsize):
-            transport.send(dict(type='execution_grid',drone=0,time=1.))
+            transport.send(dict(type='frame', drone=0, time=1., origin=[0., 0., 1.], points=[]))
         for t in (1.,1.2):
             transport.send(dict(type='feedback',drone=0,time=t,ready=True,data=[-1,0,0,-1,-1,t,0,7,.7]))
         assert transport.outgoing.full() and transport.drops==0
@@ -153,7 +152,7 @@ def test_shutdown_during_pending_native_service_is_clean(node,tmp_path):
     entered=threading.Event();release=threading.Event()
     def pending(request,response):
         entered.set();release.wait(5);return response
-    service=node.create_service(SolveMTSP,'/racer_probe_solver',pending)
+    node.create_service(SolveMTSP,'/racer_probe_solver',pending)
     worker=threading.Thread(target=lambda:spin_until(node,entered.is_set,seconds=8))
     worker.start()
     binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/runtime_probe'

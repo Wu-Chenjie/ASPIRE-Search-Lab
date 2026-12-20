@@ -36,7 +36,6 @@ from core.exploration.observation_completion import (
     failed_observation_proof,
 )
 from core.exploration.regions import visible_cells
-from core.exploration.team_evidence import intent_records
 from core.planning.bspline_trajectory import native_trajectory, safe_native_execution
 from core.planning.handoff import (
     validate_handoff,

@@ -275,7 +275,7 @@ def test_gateway_completed_local_intent_is_not_evidence_of_never_executed():
 
 
 def test_native_cancellation_gate_keeps_slot_until_inactive_feedback(tmp_path):
-    from test_native_static_events import compile_run
+    from native_probe import compile_run
     compile_run(tmp_path, r'''#include "static_cancellation.hpp"
 #include <cassert>
 using namespace racer_task;

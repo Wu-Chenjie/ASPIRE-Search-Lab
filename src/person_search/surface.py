@@ -5,7 +5,8 @@ import numpy as np
 from scipy.ndimage import binary_erosion, distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from .perception import cloud, person_depth_pixels
+from aspire_camera.point_cloud import cloud
+from .perception import person_depth_pixels
 
 
 @dataclass(frozen=True)

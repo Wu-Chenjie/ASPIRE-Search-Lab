@@ -1,15 +1,9 @@
 """Compile and execute the same pure C++ policy used inside native RACER."""
-from pathlib import Path
-import shutil
-import subprocess
-import pytest
+from native_probe import HEADERS, compile_run
+
 
 def test_fresh_review_requires_latest_same_source_rgbd(tmp_path):
-    compiler=shutil.which('g++') or shutil.which('clang++')
-    if not compiler:pytest.skip('C++ compiler unavailable')
-    header=Path(__file__).resolve().parents[1]/'tools/flight/overlays'
-    source=tmp_path/'fresh.cpp';binary=tmp_path/'fresh'
-    source.write_text(r'''
+    compile_run(tmp_path, r'''
 #include "fresh_review.hpp"
 #include "static_guidance_events.hpp"
 #include <cassert>
@@ -80,13 +74,9 @@ int main(){
  assert(recovered&&recovered->evidence.key==stale.key&&recovered->evidence.sequence==2);
 }
 ''')
-    subprocess.run([compiler,'-std=c++17','-O2','-I',str(header),str(source),'-o',str(binary)],check=True,capture_output=True,text=True)
-    subprocess.run([str(binary)],check=True,capture_output=True,text=True)
+
 
 def test_native_bounded_bearing_policy(tmp_path):
-    compiler=shutil.which('g++') or shutil.which('clang++')
-    if not compiler:pytest.skip('C++ compiler unavailable')
-    header=Path(__file__).resolve().parents[1]/'tools/flight/overlays'
     code=r'''
 #include "bearing_bias.hpp"
 #include <cassert>
@@ -172,15 +162,11 @@ int main(){
  std::cout<<"PASS_NATIVE_BEARING no_evidence directional unreachable expired disabled coverage budget invalid\n";
 }
 '''
-    source=tmp_path/'probe.cpp';source.write_text(code);binary=tmp_path/'probe'
-    subprocess.run([compiler,'-std=c++17','-O2','-I',str(header),str(source),'-o',str(binary)],check=True,capture_output=True,text=True)
-    result=subprocess.run([str(binary)],check=True,capture_output=True,text=True)
+    result = compile_run(tmp_path, code)
     assert 'PASS_NATIVE_BEARING' in result.stdout
 
 
 def test_expired_native_cues_release_space_without_refilling_mission_budgets(tmp_path):
-    from test_native_static_events import compile_run
-
     compile_run(tmp_path, r"""
 #include "bearing_bias.hpp"
 #include <cassert>
@@ -214,7 +200,6 @@ int main(){
 
 
 def test_registry_update_keeps_expired_history_out_of_native_guidance_admission(tmp_path):
-    from test_native_static_events import HEADERS, compile_run
 
     manager_update = (HEADERS/'target_registry_methods.cpp').read_text().split(
         'void FastExplorationManager::taskGuidanceFeedback', 1)[0]

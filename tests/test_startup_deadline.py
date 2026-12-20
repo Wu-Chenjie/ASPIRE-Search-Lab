@@ -1,8 +1,7 @@
 """Harness preflight never manufactures odometry or changes flight guards."""
-import sys,os,subprocess,signal
-from pathlib import Path
+import sys,subprocess,signal
 import pytest
-from tools.flight.run import scene_real_time_factor
+from tools.flight.runtime.config import scene_real_time_factor
 from tools.flight.runtime.run_safety import StartupDeadline
 
 def test_missing_or_stale_odometry_stops_before_long_wall_watchdog():

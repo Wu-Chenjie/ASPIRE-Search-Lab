@@ -4,7 +4,6 @@ from types import SimpleNamespace as N,ModuleType
 import json,sys,threading
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/"src"),str(ROOT/"src/annual_planner/src")]
 import numpy as np
 import pytest
 from aspire_camera.poses import PoseHistory
@@ -39,8 +38,8 @@ def test_process_uses_only_already_delivered_registered_capture_without_waiting(
         rgbd_registration_mode='strict',trace_detector=None,static_visibility_config=None,
         review_depth_continuity=False,
         queues={k:{} for k in ['rgb','depth','ri','di']},pose_history=history,input_lock=threading.RLock(),
-        max_age=.75,require_pose=True,last_ns=-1,last_semantic_ns=-1,min_rgb_period_ns=0,evidence_dir=None,
-        processed=0,rejected=0,rgb_consumed_total=0,last_rgb_consumed_ns=-1)
+        max_age=.75,require_pose=True,last_ns=-1,min_rgb_period_ns=0,evidence_dir=None,
+        rgb_consumed_total=0,last_rgb_consumed_ns=-1)
     if delivery=='confirmation':
         for capture in (.2,.4,.6,.8):
             node.tracker.observe_rgb([d],round(capture*1e9),320,240,capture+.01,view=association_view(K,T,320,240))
@@ -78,7 +77,7 @@ def test_process_uses_only_already_delivered_registered_capture_without_waiting(
     trace_calls=[]
     if delivery=='slow_trace':
         def slow_trace(_):
-            assert published and node.processed==1
+            assert published and events.count('accepted') == 1
             trace_calls.append('detect')
             node.fresh_capture=lambda stamp:False
             return []
@@ -105,12 +104,12 @@ def test_process_uses_only_already_delivered_registered_capture_without_waiting(
     assert len(published)==1 and not published[0]['observations'][0]['has_position']
     if delivery in ('same_capture','confirmation','slow_trace'):
         if delivery=='slow_trace':assert trace_calls==['detect']
-        assert node.processed==1 and node.last_ns==ns
+        assert events.count('accepted') == 1 and node.last_ns==ns
         assert registered==[(rgb,dm)] and views[0] is not None
         assert 'identity_surface_policy' in published[0]['observations'][0]
         assert 'rgb_association_image_only' not in events
     else:
-        assert node.processed==0 and node.last_ns==-1 and registered==[]
+        assert 'accepted' not in events and node.last_ns==-1 and registered==[]
         assert (views[0] is None)==(delivery!='evicted_capture')
         assert 'identity_surface_policy' not in published[0]['observations'][0]
     assert bool(old_queues['depth'])==(delivery=='evicted_capture')
@@ -205,8 +204,8 @@ def test_empty_detections_skip_geometry_prep_and_strict_calibration_hash_caches(
         review_depth_continuity=False,
         queues={'rgb': {ns: rgb}, 'depth': {ns: dm}, 'ri': {ns: info}, 'di': {ns: info}},
         pose_history=history, input_lock=threading.RLock(), max_age=.75, require_pose=True,
-        last_ns=-1, last_semantic_ns=-1, min_rgb_period_ns=0, evidence_dir=None,
-        processed=0, rejected=0, rgb_consumed_total=0, last_rgb_consumed_ns=-1,
+        last_ns=-1, min_rgb_period_ns=0, evidence_dir=None,
+        rgb_consumed_total=0, last_rgb_consumed_ns=-1,
         get_clock=lambda: N(now=lambda: N(nanoseconds=1_020_000_000)),
         fresh_capture=lambda stamp: stamp == ns,
         timing=lambda stamp, status, reason=None: events.append(status),

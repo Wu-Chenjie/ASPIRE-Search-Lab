@@ -1,6 +1,5 @@
-import os,struct,subprocess,shutil,json
-from pathlib import Path
-from test_native_static_events import compile_run
+import struct
+from native_probe import compile_run
 from test_async_identity import CPP
 
 def read(path):

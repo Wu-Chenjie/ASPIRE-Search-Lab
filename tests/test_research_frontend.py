@@ -1,13 +1,11 @@
 """Regression cases for information preservation, not detector benchmarks."""
-import sys
-from pathlib import Path
-import subprocess
 import numpy as np
-ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'src'))
-from person_search.presence import PresenceTracker,PresenceConfig,association_view
+from person_search.presence import PresenceTracker,PresenceConfig
 from person_search.segmentation import PersonMask
 from person_search.surface import localize_surfaces
+
+from native_probe import compile_run
+
 
 def put(t,s,ds):return t.observe_rgb(ds,round(s*1e9),160,120,s)
 def detection(x=40):
@@ -55,8 +53,7 @@ def test_surface_gate_is_orientation_independent_and_keeps_quality_factors():
         assert np.linalg.eigvalsh(q['common_covariance_m2']).min()>=.05**2-1e-12
 
 def test_native_active_capacity_is_not_lifetime_capacity(tmp_path):
-    source=tmp_path/'probe.cpp';binary=tmp_path/'probe'
-    source.write_text('''#include "target_registry.hpp"
+    compile_run(tmp_path, '''#include "target_registry.hpp"
 #include <cassert>
 using namespace racer_task;
 int main(){TargetRegistry r; r.per_robot_limit=2;
@@ -67,5 +64,3 @@ assert(r.records.size()==140);assert(r.groupConfirmed({"uav0","s",1}));
 assert(r.records.begin()->second.history.empty());
 auto old=r.records.begin()->second.latest;assert(!r.ingest(old,500.).accepted);
 }''')
-    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight/overlays'),str(source),'-o',str(binary)],check=True,capture_output=True)
-    subprocess.run([str(binary)],check=True)

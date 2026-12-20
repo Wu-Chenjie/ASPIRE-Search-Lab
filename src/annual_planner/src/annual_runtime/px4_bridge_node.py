@@ -28,7 +28,8 @@ from px4_msgs.msg import (
     TrajectorySetpoint,
 )
 from annual_runtime.px4_frames import ENU_NED, attitude_to_enu, trajectory_to_ned
-from annual_runtime.pose_history import PoseHistory, GroundOriginWindow
+from aspire_camera.poses import PoseHistory
+from annual_runtime.pose_history import GroundOriginWindow
 from annual_runtime.control_timing import ControlTiming
 from annual_runtime.control_observation import (
     record,

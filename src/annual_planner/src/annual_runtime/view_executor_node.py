@@ -31,11 +31,9 @@ from core.planning.execution_safety import (
     certified_brake,
     certified_stopped_reference,
     certified_terminal_hold,
-    reference_step_distance,
     relaxed_sitl_execution,
     frontier_sitl_execution,
     static_reference_jump_limit,
-    stopping_reserve,
     tracking_brake_trigger,
     check_stop_headroom,
     PLAN_MARGIN,
@@ -303,7 +301,7 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
                         ),
                     )
         except (TypeError, ValueError, OverflowError) as error:
-            record(self, "native_map_rejected", lambda: dict(reason=str(error)))
+            record(self, "native_map_rejected", lambda error=error: dict(reason=str(error)))
 
     def fail_execution_safety(self, reason):
         if self.safety_fault:
@@ -1029,7 +1027,7 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
                 self.safety_dirty = self.safety_replica.merge(packet) or self.safety_dirty
                 self.safety_stamp = self.safety_replica.sensor_stamps.get(self.id, -np.inf)
             except (KeyError, TypeError, ValueError, OverflowError) as error:
-                record(self, "mapper_packet_rejected", lambda: dict(reason=str(error)))
+                record(self, "mapper_packet_rejected", lambda error=error: dict(reason=str(error)))
                 return
         self.observation_completion.ingest(
             packet, self.get_clock().now().nanoseconds * 1e-9, self.observation_grid

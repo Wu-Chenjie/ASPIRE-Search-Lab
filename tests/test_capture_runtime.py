@@ -1,6 +1,10 @@
 """Regress actual lazy backend reset, capture context and unchanged age refusal."""
 from types import SimpleNamespace as NS
-import hashlib,sys
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
 import numpy as np
 import pytest
 
@@ -23,7 +27,7 @@ def test_backend_thread_changes_are_reported_without_rejecting_inference(tmp_pat
             return [NS(masks=None)]
     monkeypatch.setitem(sys.modules,'torch',torch)
     monkeypatch.setitem(sys.modules,'ultralytics',NS(YOLO=Model,settings={}))
-    monkeypatch.setattr(yolo.importlib.metadata,'version',lambda _:yolo.VERSION)
+    monkeypatch.setattr('person_search.detector_spec.importlib.metadata.version',lambda _:yolo.VERSION)
     f=tmp_path/'weights.pt';f.write_bytes(b'fixture');monkeypatch.setattr(yolo,'WEIGHT_SHA256',hashlib.sha256(f.read_bytes()).hexdigest())
     if end2end:
         with pytest.raises(ValueError,match='without embedded NMS'):
@@ -65,7 +69,7 @@ def test_lazy_detector_reads_loaded_trace_labels_after_warmup_once(tmp_path,monk
 
     monkeypatch.setitem(sys.modules,'torch',torch)
     monkeypatch.setitem(sys.modules,'ultralytics',NS(YOLO=Model,settings={}))
-    monkeypatch.setattr(yolo.importlib.metadata,'version',lambda _:yolo.VERSION)
+    monkeypatch.setattr('person_search.detector_spec.importlib.metadata.version',lambda _:yolo.VERSION)
     f=tmp_path/'weights.pt'
     f.write_bytes(b'fixture')
     spec=DetectorSpec(model_sha256=hashlib.sha256(f.read_bytes()).hexdigest(),
@@ -98,3 +102,44 @@ def test_bound_identity_context_survives_inference_but_current_geometry_still_ex
     def unavailable(*args):raise TransformException('missing capture TF')
     node.buffer.lookup_transform=unavailable
     assert bind_identity_context(node,ns,rgb,queues,history,lambda **k:None)==(None,'missing capture TF')
+
+
+@pytest.mark.parametrize("capture_var", ["SEARCH_YOLO_CAPTURE", "SEARCH_CAPTURE"])
+def test_locked_yolo_on_registered_capture(monkeypatch, capture_var):
+    """Replay the clear and mixed-depth fixtures through the decoupled mask path."""
+    weights = os.getenv("SEARCH_YOLO_WEIGHTS")
+    capture = os.getenv(capture_var)
+    if not weights or not capture:
+        pytest.skip(f"Set SEARCH_YOLO_WEIGHTS and {capture_var} for recorded YOLO checks")
+    if os.getenv("SEARCH_YOLO_PYTHON"):
+        monkeypatch.syspath_prepend(os.environ["SEARCH_YOLO_PYTHON"])
+
+    from scipy.spatial.transform import Rotation
+    from person_search.node import _create_detector
+    from person_search.perception import rgb_pixels
+    from person_search.presence import PresenceTracker
+    from person_search.segmentation import localize_masks
+
+    folder = Path(capture) / "visible"
+    record = json.loads((folder / "frame.json").read_text())
+    info = record["rgb"]
+    image = NS(width=info["width"], height=info["height"], step=record["rgb_step"],
+               encoding=record["rgb_encoding"], data=(folder / "rgb.bin").read_bytes())
+    detections = _create_detector("yolo11n-seg", weights, None).detect(rgb_pixels(image))
+    tracker = PresenceTracker()
+    stamp = info["stamp_ns"]
+    tracker.observe_rgb(detections, stamp, image.width, image.height, stamp * 1e-9)
+    association, = tracker.frames[stamp]
+
+    view = json.loads((folder.parent / "viewpoints.json").read_text())["views"]["visible"]
+    pose = np.eye(4)
+    pose[:3, 3] = view["lens_xyz"]
+    pose[:3, :3] = Rotation.from_euler("z", view["lens_yaw"]).as_matrix() @ np.array(
+        [[0, 0, 1], [-1, 0, 0], [0, -1, 0]]
+    )
+    detection = detections[association["raw_index"]]
+    row, = localize_masks([detection], np.load(folder / "depth.npy"), info["k"], pose)
+    if capture_var == "SEARCH_CAPTURE":
+        assert row["xyz"] is None and row["depth_reason"] == "ambiguous_depth_span"
+    else:
+        assert 3.5 < row["xyz"][0] < 4.3

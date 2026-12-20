@@ -1,7 +1,4 @@
 """Surface support and lifetime tests, no body-centre accuracy claims."""
-from pathlib import Path
-import sys
-ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'src'),str(ROOT/'src/annual_planner/src')]
 import numpy as np
 from person_search.segmentation import PersonMask,localize_masks
 from person_search.surface import localize_surfaces,SurfaceFusion
@@ -12,7 +9,7 @@ def sample():
  return PersonMask((148.,78.,44.,84.),.95,m),np.full((240,320),4.,float)
 def test_mask_background_is_excluded_by_depth_connectivity_not_averaged():
  d,z=sample();z[:,178:]=7.
- old,_=localize_masks([d],z,K,T);new,m=localize_surfaces([d],z,K,T)
+ old=localize_masks([d],z,K,T);new,m=localize_surfaces([d],z,K,T)
  assert old[0]['depth_reason']=='ambiguous_depth_span'
  assert new[0]['quality']['valid'] and np.all(z[m[0]]==4.)
  assert new[0]['xyz'][0]==4. and new[0]['quality']['raw_depth_span_m']==3.

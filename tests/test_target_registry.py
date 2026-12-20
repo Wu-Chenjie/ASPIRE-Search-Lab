@@ -1,18 +1,27 @@
-from pathlib import Path
-import shutil,subprocess,pytest
+from native_probe import HEADERS, TESTS, compile_run
+
 
 def test_cpp_target_registry_identity_and_source_protocol(tmp_path):
-    compiler=shutil.which('c++')
-    if not compiler:pytest.skip('C++17 compiler unavailable')
-    root=Path(__file__).resolve().parents[1];header=root/'tools/flight/overlays';binary=tmp_path/'registry-probe'
-    subprocess.run([compiler,'-std=c++17','-O2','-I',str(header),str(header/'target_registry_probe.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
-    result=subprocess.run([str(binary)],check=True,capture_output=True,text=True)
-    assert 'PASS_TARGET_REGISTRY' in result.stdout
+    result = compile_run(tmp_path, HEADERS / "target_registry_probe.cpp")
+    assert "PASS_TARGET_REGISTRY" in result.stdout
+
+
+def test_selectable_edges_competition_and_identity_boundaries(tmp_path):
+    result = compile_run(tmp_path, TESTS / "association_eligibility_probe.cpp")
+    assert "PASS_ELIGIBLE_EDGES" in result.stdout
+
+
+def test_conditional_count_bounds_never_force_alias_or_use_bearing_proximity(tmp_path):
+    result = compile_run(tmp_path, TESTS / "identity_count_probe.cpp")
+    assert "PASS_CONDITIONAL_IDENTITY_BOUNDS" in result.stdout
+
+
+def test_cpp_discovery_epoch_and_failure_memory(tmp_path):
+    result = compile_run(tmp_path, HEADERS / "discovery_probe.cpp")
+    assert "PASS_DISCOVERY" in result.stdout
 
 
 def test_cpp_local_frame_keeps_validation_capacity_and_event_order(tmp_path):
-    from test_native_static_events import compile_run
-
     compile_run(tmp_path, r'''#include "target_registry.hpp"
 #include <cassert>
 using namespace racer_task;
@@ -140,8 +149,6 @@ int main(){
 ''')
 
 def test_cpp_only_selectable_edges_compete_and_visibility_requires_finite_coverage(tmp_path):
-    from test_native_static_events import compile_run
-
     compile_run(tmp_path, r'''#include "target_registry.hpp"
 #include <cassert>
 #include <limits>
@@ -184,7 +191,6 @@ int main(){
 
 
 def test_confirmed_revisits_after_arm_filter_and_coexisting_people(tmp_path):
-    from test_native_static_events import compile_run
     compile_run(tmp_path, r'''#include "target_registry.hpp"
 #include <cassert>
 using namespace racer_task;

@@ -6,7 +6,7 @@ import pytest
 from scipy.spatial.transform import Rotation
 import xml.etree.ElementTree as ET
 from tools.rgbd_scene.scene import views
-from tools.rgbd_scene.cameras import transforms
+from aspire_camera.gazebo import transforms
 from tools.prepare_sim import prepare
 ROOT=Path(__file__).resolve().parents[1]
 
