@@ -302,14 +302,18 @@ public:
   std::lock_guard<std::mutex> lock(mutex_);
   executing_sources_=std::move(sources);
  }
- void observed(const Work& work,double now){
+ bool settle(const Work& work,double now,StaticReviewBudget::Completion kind){
   std::lock_guard<std::mutex> lock(mutex_);
-  review_budget.observed(work.evidence.key,work.budget_version,now);
+  if(!review_budget.settle(work.evidence.key,work.budget_version,now,kind))return false;
   auto state=states_.find(work.entity);
-  if(state!=states_.end()&&!state->second.confirmed){
-   // Only a new qualified capture can reopen an unconfirmed stopped review.
+  if(state!=states_.end()&&!state->second.confirmed&&state->second.members==work.members){
+   // Only the first settlement starts the wait for a new qualified capture.
    state->second.review_after=now+(review_budget.policy=="bounded"?4.:0.);
   }
+  return true;
+ }
+ void observed(const Work& work,double now){
+  settle(work,now,StaticReviewBudget::Completion::Observation);
  }
  bool reserveRoute(std::uint64_t token,double seconds,double distance){
   std::lock_guard<std::mutex> lock(mutex_);
