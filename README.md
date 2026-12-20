@@ -57,7 +57,7 @@ Depot 07 默认在 CUDA GPU 上运行 RF-DETR-Seg Nano，使用 CUDA Graph、FP3
 
 用 `ASPIRE_DETECTOR=yolo11n-seg` 可复跑 YOLO。已有显式指定 `ASPIRE_SEG_WEIGHTS` 或 `ASPIRE_DETECTOR_MANIFEST` 的 YOLO 命令仍可直接使用。若 RF-DETR 官方权重放在其他目录，同时传入 `ASPIRE_DETECTOR=rfdetr-seg-nano` 和 `ASPIRE_SEG_WEIGHTS`。
 
-默认传入 `--rviz`，运行 180 仿真秒。运行期间在运行机上打开 [RViz 浏览器视图](http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale)。远程观看时通过已有 SSH 连接将本机端口转发到运行机的 `127.0.0.1:18680`。
+默认传入 `--rviz`，最多运行 1,800 仿真秒，确认返航后提前结束。用 `ASPIRE_SIM_SECONDS=180` 可复跑原来的短时检查。墙钟看门狗时限为仿真秒数的 4 倍，外层超时另留 70 秒用于退出。运行期间在运行机上打开 [RViz 浏览器视图](http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale)。远程观看时通过已有 SSH 连接将本机端口转发到运行机的 `127.0.0.1:18680`。
 
 RViz 默认显示 `Accumulated surface hits`。每个 5 cm 显示格保留飞行中首次命中的实际表面坐标，按高度着色。可单独勾选 `Measured depth` 查看当前建图帧的量程内命中，或勾选 `Accumulated occupancy` 查看规划使用的 0.30 m 占据体素中心。
 

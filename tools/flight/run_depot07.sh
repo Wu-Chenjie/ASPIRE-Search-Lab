@@ -8,6 +8,13 @@ out="$(realpath -m "${3:?Supply a new output directory outside the repository}")
 case "$out/" in
     "$repo/"*|"$assets/"*) echo "Output must be outside the repository and asset pack." >&2; exit 1 ;;
 esac
+sim_seconds=${ASPIRE_SIM_SECONDS:-1800}
+if [[ ! "$sim_seconds" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ASPIRE_SIM_SECONDS must be a positive integer." >&2
+    exit 1
+fi
+# Allow slower-than-target simulation and leave time for supervised shutdown.
+wall_watchdog=$((4 * sim_seconds))
 # Existing explicit YOLO weight/manifest invocations keep selecting their backend.
 detector=${ASPIRE_DETECTOR:-rfdetr-seg-nano}
 if [[ -z "${ASPIRE_DETECTOR:-}" && -n "${ASPIRE_SEG_WEIGHTS:-}${ASPIRE_DETECTOR_MANIFEST:-}" ]]; then
@@ -92,14 +99,14 @@ fi
 printf 'RViz during the run: http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale\n'
 printf 'Launch log: %s\n' "$out/launch.log"
 # Floor 1/60 s to whole nanoseconds so both 16,666,666 and 16,666,667 ns frames qualify.
-timeout -s INT -k 45s 770s python3 -B -m tools.flight.run \
+timeout -s INT -k 45s "$((wall_watchdog + 70))s" python3 -B -m tools.flight.run \
     --prepared "$prepared" --output "$out/run" \
     --external /planner/external --px4-build /opt/aspire/build/px4-sitl \
     --confirmation-mode registry \
     "${detector_args[@]}" "${flight_evidence_args[@]}" \
     --stop-and-plan --recover-no-path "${guidance[@]}" --rviz --sim-real-time-factor "${ASPIRE_SIM_REAL_TIME_FACTOR:-0.42}" \
     --min-rgb-period-s "${ASPIRE_MIN_RGB_PERIOD_S:-0.016666666}" --map-projection-stride "${ASPIRE_MAP_PROJECTION_STRIDE:-4}" \
-    --budget-clock sim --seconds 180 --wall-watchdog-seconds 700 \
+    --budget-clock sim --seconds "$sim_seconds" --wall-watchdog-seconds "$wall_watchdog" \
     > "$out/launch.log" 2>&1 &
 run_pid=$!
 trap 'kill -INT "$run_pid" 2>/dev/null || true' INT TERM
