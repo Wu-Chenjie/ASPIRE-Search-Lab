@@ -56,3 +56,32 @@ def test_cross_view_evidence_excludes_other_sources_late_and_repeated_samples():
     assert compare(b, [a], 1., 1.55) == {a.stamp_ns: .5}
     b.depth[b.support] += .3
     assert compare(b, [a], 1., 1.55) == {a.stamp_ns: 0.}
+
+
+def test_connected_width_follows_measured_sides_but_never_adds_support():
+    from tools.search.static_surface_replay import connected_width
+    row, t, rgb, g, masks = sample()
+    # A narrow central detection on a continuous horizontal rail.
+    g['depth'][4, :] = 2.
+    surface = measured_surface(row, t, rgb, g, masks)
+    before = surface.support.copy()
+    assert connected_width(surface) == pytest.approx(2.)
+    assert np.array_equal(surface.support, before)
+    assert len(surface.points) == 6
+    # Unmeasured pixels and depth discontinuities break connectivity.
+    g['depth'][4, 3] = np.nan
+    g['depth'][4, 6] = 2.2
+    assert connected_width(surface) == pytest.approx(np.hypot(.2, .4))
+
+
+def test_connected_width_excludes_floor_below_and_surface_above_support():
+    from tools.search.static_surface_replay import connected_width
+    row, t, rgb, g, masks = sample()
+    # Map height decreases with optical image row. Both the lower and
+    # upper bars touch the patch but lie outside its upper measured half.
+    g['camera_to_map'][:3, :3] = [[0,0,1],[-1,0,0],[0,-1,0]]
+    g['depth'][[2, 5], :] = 2.
+    surface = measured_surface(row, t, rgb, g, masks)
+    assert connected_width(surface) == pytest.approx(.2)
+    g['depth'][3, :] = 2.
+    assert connected_width(surface) == pytest.approx(2.)

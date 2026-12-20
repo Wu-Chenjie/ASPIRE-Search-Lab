@@ -9,6 +9,7 @@ from scipy.spatial.distance import pdist
 
 from aspire_camera.point_cloud import cloud
 from person_search.perception import person_depth_pixels
+from person_search.surface import DEFAULT_SURFACE_CONFIG, depth_components
 
 
 def envelope(points):
@@ -17,12 +18,14 @@ def envelope(points):
     centered = points - points.mean(axis=0)
     axes = np.linalg.svd(centered, full_matrices=False)[2]
     length = np.ptp(centered @ axes[0])
+    return _width(points), points[:, 2].min(), length
+
+
+def _width(points):
     xy = points[:, :2]
-    if np.linalg.matrix_rank(centered[:, :2]) == 2:
-        width = pdist(xy[ConvexHull(xy).vertices]).max()
-    else:
-        width = np.linalg.norm(np.ptp(xy, axis=0))
-    return width, points[:, 2].min(), length
+    if np.linalg.matrix_rank(xy - xy[0]) == 2:
+        return pdist(xy[ConvexHull(xy).vertices]).max()
+    return np.linalg.norm(np.ptp(xy, axis=0))
 
 
 @dataclass
@@ -48,6 +51,22 @@ class Surface:
         at = v[inside], u[inside]
         match = other.support[at] & (np.abs(other.depth[at] - z[inside]) <= .25)
         return np.count_nonzero(match) / len(self.points)
+
+
+def connected_width(surface):
+    """Offline veto measurement only. Never expand a person's retained support.
+
+    Follow measured neighbours beyond the mask in the upper half of the
+    observed heights. This can reveal a long connected rail while avoiding
+    a connection through the floor at the bottom of the detection.
+    """
+    points = cloud(surface.depth, surface.k, surface.transform)
+    z = surface.points[:, 2]
+    height = points[:, :, 2]
+    valid = person_depth_pixels(surface.depth) & (height >= np.median(z)) & (height <= z.max())
+    labels, _ = depth_components(surface.depth, valid, DEFAULT_SURFACE_CONFIG.depth_jump_m)
+    touching = np.unique(labels[valid & surface.support])
+    return max(_width(points[labels == label]) for label in touching)
 
 
 def measured_surface(row, published_s, rgb, geometry, supports):
