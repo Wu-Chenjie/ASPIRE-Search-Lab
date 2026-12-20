@@ -159,7 +159,7 @@ softbox("Strip", (-0.46, 0.44, 0.6), 28, 0.12, 0.63)
 softbox("Fill", (0.58, 0.4, 0.32), 6, 0.33, 0.48)
 softbox("Rim", (-0.55, -0.34, 0.18), 9, 0.12, 0.55)
 softbox("Bounce", (0.32, -0.15, -0.6), 3, 0.55, 0.55)
-bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.19205))
+bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.19405))
 ground = bpy.context.object
 ground.name = "Backdrop"
 ground.data.materials.append(material("Backdrop", "cdd4dd", 0, 0.86))
@@ -297,3 +297,38 @@ if "render" in sys.argv or "preview" in sys.argv:
             pivot.location.x = 0.035
     view((1.3, -1.05, 0.94), (0, 0, 0.096), 0.738, 1280, 2080)
     render("06-Layers")
+
+    # Print inventory, seen from the top of the build plate. Each part is level.
+    show({1, 7, 23})
+    for name, (coll, pivot) in groups.items():
+        for obj in pivot.children:
+            obj.hide_render = True
+    layout = {
+        "MID spider": [(-63, 59, 2)],
+        "Compute tray": [(63, 59, 1.5)],
+        "Pack cradle": [(0, -30, 2)],
+        "Keyed strip": [
+            (-79, -72, 2.2),
+            (-79, -91, 2.2),
+            (79, -72, 2.2),
+            (79, -91, 2.2),
+        ],
+        "Lower bridge": [(-30, -81, 1.5), (30, -81, 1.5)],
+    }
+    for prefix, positions in layout.items():
+        items = sorted(
+            (ob for ob in scene.objects if ob.name.startswith(prefix)),
+            key=lambda ob: ob.name,
+        )
+        for obj, p in zip(items, positions, strict=True):
+            obj.location = Vector(p) * 0.001
+            obj.hide_render = False
+            if prefix == "Keyed strip":
+                obj.rotation_euler.x = radians(180)
+            if prefix == "Lower bridge":
+                obj.rotation_euler.z = radians(90)
+    ground.location.z = -0.00002
+    ground.hide_render = False
+    scene.render.film_transparent = False
+    view((0.14, -0.76, 1.58), (0, 0.007, 0), 0.318, 1960, 1580)
+    render("14-Print")
