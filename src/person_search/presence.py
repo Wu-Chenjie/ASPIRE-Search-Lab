@@ -592,10 +592,12 @@ class PresenceTracker:
                 if (t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames
                         and t.rgb_hits[-1]==capture and span+1e-9>=self.visual.min_span_s
                         and t.rgb_hits[-2]>=t.low_score_return_s):
-                    # A single clipped detection should not contribute more than
-                    # half the support span. Keep the vote for a later RGB hit.
+                    # For a clipped mask, wait if the first vote stands a full
+                    # support interval apart or the last gap dominates the span.
                     support=masks[raw_index]
-                    if support is not None and capture-t.rgb_hits[-2] > span/2+1e-9:
+                    isolated_first = t.rgb_hits[1]-t.rgb_hits[0] > self.visual.min_span_s+1e-9
+                    isolated_last = capture-t.rgb_hits[-2] > span/2+1e-9
+                    if support is not None and (isolated_first or isolated_last):
                         mask=support[0]
                         if mask[0].any() or mask[-1].any() or mask[:,0].any() or mask[:,-1].any():
                             t.visual_reason='isolated_border_vote'

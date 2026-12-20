@@ -235,3 +235,32 @@ def test_clipped_isolated_vote_waits_for_new_trusted_capture(x, y, isolated, wai
     assert len(track.rgb_hits) == 6
     assert track.confirmed_capture_s == pytest.approx(1.84 if wait else 1.8)
     assert sum(e['event']=='visual_confirmed' for e in t.events) == 1
+
+
+@pytest.mark.parametrize('second,bottom,wait', [(1950,240,True), (1800,240,False), (1950,239,False)])
+def test_clipped_sequence_with_isolated_first_vote(second, bottom, wait):
+    from person_search.presence import PresenceConfig
+    t = PresenceTracker(PresenceConfig(min_frames=5, min_span_s=.8))
+    mask = np.zeros((240,320), bool)
+    mask[bottom-80:bottom,80:120] = True
+
+    def hit(ms, score):
+        d = PersonMask((80,bottom-80,40,80), score, mask)
+        assert put(t, ms, [d], view()) == {0:1}
+
+    hit(1000,.8)
+    for ms in range(1050,second,50):
+        hit(ms,.5)
+    for ms in (second,2050,2070,2200,2250,2380,2420,2770,2970):
+        hit(ms,.8)
+    track = t.at(1)
+    assert len(track.rgb_hits) == 10
+    assert (track.visual_state == 'person_candidate') == wait
+    # Expiring the opening hit on a low score cannot sign a confirmation.
+    hit(3010,.5)
+    assert (track.visual_state == 'person_candidate') == wait
+    hit(3050,.7)
+    assert track.visual_state == 'visually_confirmed'
+    assert len(track.rgb_hits) == 10
+    assert track.confirmed_capture_s == pytest.approx(3.05 if wait else 2.20)
+    assert sum(e['event']=='visual_confirmed' for e in t.events) == 1
