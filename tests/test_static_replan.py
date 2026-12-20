@@ -156,6 +156,47 @@ def test_generated_event_path_preserves_original_execution_gates(tmp_path):
     assert 'evaluation_mode' in manager
     assert 'task_static_map_revision_=execution_safety_map_seq_' in (core/'src/plan_env/map_ros.cpp').read_text()
 
+    # Compile the generated hold decision with the real registry. Both static
+    # arms must accept later depth without delaying planning or publication.
+    header=(core/'include/exploration_manager/fast_exploration_manager.h').read_text()
+    fields=header[header.index('  bool task_depth_review_pending_'):header.index('  std::map<racer_task::TargetKey,int> task_target_progress_')]
+    method=manager[manager.index('bool FastExplorationManager::taskDepthReviewPending'):manager.index('void FastExplorationManager::taskGuidanceLog')]
+    compile_run(tmp_path,'''#include "static_guidance_events.hpp"
+#include <cassert>
+#define ROS_INFO(...) ((void)0)
+#define ROS_WARN(...) ((void)0)
+using namespace racer_task;
+struct Records {TargetRegistry registry;};
+struct FastExplorationManager {
+ Records* task_target_registry_;
+ BearingBias task_bearing_policy_;
+''' + fields + '};\n' + method + '''
+int main(){
+ for(int mode:{0,1,2}){
+  Records records;
+  FastExplorationManager m{&records};
+  m.task_bearing_policy_.enabled=mode!=0;
+  m.task_bearing_policy_.event_driven_static=mode==1;
+  auto& r=records.registry;
+  TargetObservation o;o.key={"uav0","session",1};o.sequence=o.revision=1;
+  o.first=o.capture=1.;o.frame_version="map";o.visual="visually_confirmed";
+  o.localization="unknown";o.confidence=.9;o.support=5;o.support_first=.2;
+  assert(r.ingest(o,1.).accepted && r.pendingDepthReview());
+  m.task_depth_review_pending_=m.task_depth_review_has_key_=true;
+  m.task_depth_review_since_=.5;
+  for(double t:{1.,1.1,4.99})assert(m.taskDepthReviewPending(t)==(mode==2));
+  if(mode==2)assert(!m.taskDepthReviewPending(5.) && m.task_depth_review_expired_.count(o.key));
+  else assert(m.task_depth_review_expired_.empty());
+  assert(!m.task_depth_review_pending_ && !m.task_depth_review_has_key_ && m.task_depth_review_since_==-1.);
+  assert(r.groupConfirmed(o.key) && r.pendingDepthReview());
+  o.sequence++;o.capture=6.;o.has_position=true;o.localization="reliable";o.position={4,0,1};
+  assert(r.ingest(o,6.).accepted && !m.taskDepthReviewPending(6.));
+  r.retire(10.);
+  assert(r.records.at(o.key).has_anchor && !r.pendingDepthReview() && r.groupConfirmed(o.key));
+ }
+}
+''')
+
 
 def test_actual_event_methods_with_host_native_interfaces(tmp_path):
     # Compile the shipped methods, using host doubles ONLY for ROS/native

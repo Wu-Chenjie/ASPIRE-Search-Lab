@@ -50,7 +50,8 @@ void FastExplorationManager::taskGuidanceFeedback(int active,bool done,int candi
  if(rejected)task_bearing_policy_.discovery.rejected(candidate,now);
 }
 bool FastExplorationManager::taskDepthReviewPending(double now){
- if(!task_bearing_policy_.enabled||!task_target_registry_){
+ // Both static arms keep receiving registered depth without holding exploration.
+ if(task_bearing_policy_.event_driven_static||!task_bearing_policy_.enabled||!task_target_registry_){
   task_depth_review_pending_=false;task_depth_review_has_key_=false;task_depth_review_since_=-1.;return false;
  }
  const auto*pending=task_target_registry_->registry.pendingDepthReview(task_depth_review_expired_);
