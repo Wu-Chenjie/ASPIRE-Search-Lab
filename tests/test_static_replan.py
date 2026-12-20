@@ -367,3 +367,26 @@ def test_runtime_configuration_preserves_safety_and_defaults(tmp_path):
     params = next(c['parameters'] for c in configuration(no_event, tmp_path, template)
                   if c['executable']=='exploration_node')
     assert params['fsm.authorized_execution'] and not params['search.static_event_replan']
+
+
+def test_consume_original_bearing_within_two_seconds(tmp_path):
+    compile_run(tmp_path, r'''#include "static_guidance_events.hpp"
+#include <cassert>
+using namespace racer_task;
+int main(){
+ TargetRegistry r;StaticGuidanceEvents q;q.review_budget.policy="bounded";
+ TargetObservation o;o.key={"uav0","s",1};o.sequence=1;o.first=1.;o.capture=1.5;
+ o.support_first=1.;o.frame_version="map";o.has_bearing=true;
+ o.direction={1,0,0};o.confidence=.8;o.support=3;
+ assert(r.ingest(o,1.5).accepted);q.sync(r,1.5);
+ auto w=q.start(1.5);assert(w&&!q.usable(w->token,1.49));
+ ++o.sequence;o.capture=3.;o.support_first=2.5;
+ assert(r.ingest(o,3.).accepted);q.sync(r,3.);
+ assert(q.usable(w->token,3.5)&&!q.usable(w->token,3.500000001));
+ assert(q.valid(w->token)&&w->evidence.capture==1.5);
+ q.retry(w->token);
+ assert(!q.start(3.6,{},&r));
+ assert(!q.usable(w->token,3.6)&&q.review_budget.reservations.size()==1);
+ assert(r.records.at(o.key).last==3.);
+}
+''')

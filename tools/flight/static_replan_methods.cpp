@@ -10,7 +10,7 @@ bool FastExplorationFSM::taskStaticEventTick(){
    taskStaticRelease(false,task_static_budget_.reason(now,0.));
    return true;
   }
-  if(!manager.task_static_events_.valid(task_static_work_->token)){
+  if(!manager.task_static_events_.usable(task_static_work_->token,now)){
    taskStaticRelease(false,"event_invalid");return true;
   }
   if(fd_->go_back_||fd_->avoid_collision_||task_review_pending_||task_review_session_.active()||task_np_policy_.active()){

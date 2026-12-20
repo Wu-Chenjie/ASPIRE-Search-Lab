@@ -30,8 +30,8 @@ def apply(core):
     s=replace_once(s,'  ++task_bearing_sequence_;task_bearing_pending_=true;',
                    '  if(task_static_event_consumer_&&!task_static_evaluation_){task_bearing_policy_.original_next=false;return false;}\n  ++task_bearing_sequence_;task_bearing_pending_=true;')
     s=replace_once(s,'  if(policy.persistent)taskRegistryUpdate();', '''  if(policy.persistent)taskRegistryUpdate();
-  if(task_static_evaluation_&&!task_static_events_.valid(task_static_evaluation_->token)){
-    task_bearing_pending_=false;return false;
+  if(task_static_evaluation_&&!task_static_events_.usable(task_static_evaluation_->token,now)){
+    task_bearing_pending_=false;task_bearing_changed_=false;return false;
   }
   racer_task::ScopedBearingEntity event_scope(policy,ep_->drone_id_-1,
     task_static_evaluation_?task_target_registry_->cueId(task_static_evaluation_->evidence.key):-1,
@@ -144,6 +144,9 @@ def apply(core):
           taskStaticRelease(false,"component_time_or_distance_budget");break;
         }
         const double publish_now=racer_ros::Time::now().toSec();
+        if(!expl_manager_->task_static_events_.usable(task_static_work_->token,publish_now)){
+          taskStaticRelease(false,"evidence_expired_before_publication");break;
+        }
         const auto publish_map=expl_manager_->sdf_map_->taskStaticMapRevision();
         if(!task_static_gate_.mayPublish(
              expl_manager_->task_static_events_.valid(task_static_work_->token),

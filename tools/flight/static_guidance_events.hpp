@@ -172,7 +172,7 @@ public:
     }
     seen={o.sequence,new_episode?tier:std::max(seen.tier,tier),o.frame,o.frame_version,
           supported?o.capture:(frame_changed?-std::numeric_limits<double>::infinity():seen.qualified_capture),
-          rising||frame_changed?o.sequence:seen.episode};
+          rising||frame_changed?o.sequence:seen.episode,seen.withdrawn_through};
    }
    // A reversible split can expose an unconfirmed source previously suppressed
    // by a confirmed neighbour. Topology itself is a material scheduling event.
@@ -186,12 +186,23 @@ public:
     if(s.pending)++enqueued_;
    }
    std::string visibility="unknown";double visibility_capture=-1.;std::uint64_t visibility_revision=0;
+   const bool bounded=review_budget.policy=="bounded";
    for(const auto&k:members){const auto&r0=r.records.at(k);
-    if(r0.has_anchor&&r0.visibility_anchor_capture==r0.anchor_time&&r0.visibility_capture>visibility_capture){
+    if(!r0.has_anchor||r0.visibility_anchor_capture!=r0.anchor_time)continue;
+    // A region miss or occluder cannot supply a new bearing. Only withdraw
+    // the earlier navigation permission of this source, preserving its facts.
+    if(bounded&&(r0.visibility=="clear"||r0.visibility=="occluded")&&k.robot==r.self){
+     auto& seen=seen_.at(k);
+     seen.withdrawn_through=std::max(seen.withdrawn_through,r0.visibility_capture);
+    }
+    if(r0.visibility_capture>visibility_capture){
      visibility=r0.visibility;visibility_capture=r0.visibility_capture;visibility_revision=r0.visibility_revision;
     }
    }
-   if(same&&visibility!=s.visibility&&(visibility=="clear"||visibility=="occluded")&&s.remembered&&!s.confirmed){
+   if(s.pending&&withdrawn(*s.pending)){
+    s.pending.reset();s.retry_reservation.reset();++invalidated_;
+   }
+   if(!bounded&&same&&visibility!=s.visibility&&(visibility=="clear"||visibility=="occluded")&&s.remembered&&!s.confirmed){
     if(s.pending)++coalesced_;else ++enqueued_;
     s.pending=s.remembered;s.retry_reservation.reset();s.generation=++serial_;
    }
@@ -244,6 +255,9 @@ public:
   auto best=states_.end();
   for(auto it=states_.begin();it!=states_.end();++it){
    auto&s=it->second;if(!s.pending||s.confirmed)continue;
+   if(now<s.pending->capture||now-s.pending->capture>2.){
+    s.pending.reset();s.retry_reservation.reset();continue;
+   }
    if(fresh_registry){
     const auto* source=reviewSource(*fresh_registry,*s.pending);
     const auto* latest=source?&source->latest:nullptr;
@@ -260,9 +274,6 @@ public:
      if(latest)s.awaiting_refresh=*latest;
      s.pending.reset();s.retry_reservation.reset();continue;
     }
-   }
-   if(now<s.pending->capture||now-s.pending->capture>2.){
-    s.pending.reset();s.retry_reservation.reset();continue;
    }
    if(std::any_of(s.members.begin(),s.members.end(),[&](const TargetKey& key){
      return reserved_sources.count(key)!=0;
@@ -296,6 +307,13 @@ public:
  bool valid(std::uint64_t token)const{
   std::lock_guard<std::mutex> lock(mutex_);return validUnlocked(token);
  }
+ // Check the original admission even when the solver uses a newer paired frame.
+ bool usable(std::uint64_t token,double now)const{
+  std::lock_guard<std::mutex> lock(mutex_);
+  if(!validUnlocked(token))return false;
+  const double age=now-active_.at(token).evidence.capture;
+  return age>=0.&&age<=2.;
+ }
  // A handed-off trajectory can still own a task after its solver slot is free.
  // Keep its component generation available until execution settles.
  void setExecutingSources(std::set<TargetKey> sources){
@@ -325,7 +343,7 @@ public:
  bool current(const Work&w)const{
   std::lock_guard<std::mutex> lock(mutex_);
   auto s=states_.find(w.entity);
-  return s!=states_.end()&&!s->second.confirmed&&s->second.generation==w.generation&&s->second.members==w.members;
+  return !withdrawn(w.evidence)&&s!=states_.end()&&!s->second.confirmed&&s->second.generation==w.generation&&s->second.members==w.members;
  }
  // An executing route keeps its source when the registry adds aliases. A
  // solver snapshot is still strict. Splits, frame changes and confirmation
@@ -333,7 +351,7 @@ public:
  bool refreshExecuting(Work& w)const{
   std::lock_guard<std::mutex> lock(mutex_);
   const auto seen=seen_.find(w.evidence.key);
-  if(seen==seen_.end()||seen->second.frame!=w.evidence.frame||
+  if(seen==seen_.end()||seen->second.withdrawn_through>=w.evidence.capture||seen->second.frame!=w.evidence.frame||
      seen->second.frame_version!=w.evidence.frame_version||seen->second.episode!=w.source_episode)return false;
   auto state=states_.find(w.entity);
   if(state!=states_.end()&&!state->second.confirmed&&
@@ -385,9 +403,8 @@ public:
  // snapshot: map, current visibility, dynamics and handoff still require checks.
  bool finish(std::uint64_t token){
   std::lock_guard<std::mutex> lock(mutex_);
-  auto a=active_.find(token);if(a==active_.end())return false;
-  const auto w=a->second;active_.erase(a);auto s=states_.find(w.entity);
-  return s!=states_.end()&&!s->second.confirmed&&s->second.generation==w.generation&&s->second.members==w.members;
+  const bool valid=validUnlocked(token);
+  active_.erase(token);return valid;
  }
  Stats stats()const{
   std::lock_guard<std::mutex> lock(mutex_);std::size_t pending=0,waiting=0;
@@ -395,10 +412,14 @@ public:
   return {states_.size(),pending,active_.size(),enqueued_,coalesced_,invalidated_,waiting,readiness_updates_,readiness_checks_};
  }
 private:
+ bool withdrawn(const TargetObservation& o)const{
+  const auto it=seen_.find(o.key);
+  return it!=seen_.end()&&it->second.withdrawn_through>=o.capture;
+ }
  bool validUnlocked(std::uint64_t token)const{
   auto a=active_.find(token);if(a==active_.end())return false;
-  auto s=states_.find(a->second.entity);
-  return s!=states_.end()&&!s->second.confirmed&&s->second.generation==a->second.generation&&s->second.members==a->second.members;
+  const auto& w=a->second;auto s=states_.find(w.entity);
+  return !withdrawn(w.evidence)&&s!=states_.end()&&!s->second.confirmed&&s->second.generation==w.generation&&s->second.members==w.members;
  }
  using ReservationKey=std::pair<TargetKey,std::string>;
  struct State {
@@ -418,7 +439,7 @@ private:
   return s.retry_reservation&&s.retry_reservation->first==s.pending->key&&
          s.retry_reservation->second==budgetVersion(*s.pending,s.visibility_revision);
  }
- struct Seen {std::uint64_t sequence=0;int tier=0;std::string frame,frame_version;double qualified_capture=-std::numeric_limits<double>::infinity();std::uint64_t episode=0;};
+ struct Seen {std::uint64_t sequence=0;int tier=0;std::string frame,frame_version;double qualified_capture=-std::numeric_limits<double>::infinity();std::uint64_t episode=0;double withdrawn_through=-1.;};
  mutable std::mutex mutex_;
  std::size_t limit_,concurrent_;double last_sync_=0;
  std::uint64_t serial_=0,token_=0,enqueued_=0,coalesced_=0,invalidated_=0;

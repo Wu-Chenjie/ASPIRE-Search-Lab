@@ -161,3 +161,47 @@ def test_visibility_batch_validates_capture_transform_once(monkeypatch):
                            np.eye(4),2.1,config,'test-calibration')
     assert [row['state'] for row in batch['regions']]==['clear']*4
     assert len(checked)==1
+
+
+def test_bounded_visibility_cannot_rearm_an_earlier_capture(tmp_path):
+    compile_run(tmp_path, r'''#include "static_guidance_events.hpp"
+#include <cassert>
+using namespace racer_task;
+int main(){
+ for(std::string state:{"clear","occluded"})for(int phase:{0,1,2}){
+  TargetRegistry r;StaticGuidanceEvents q;q.review_budget.policy="bounded";
+  TargetObservation o;o.key={"uav0","vis",1};o.sequence=1;o.first=1.;o.capture=1.4;
+  o.support_first=1.;o.frame_version="map";o.has_bearing=true;
+  o.direction={1,0,0};o.confidence=.8;o.support=3;
+  o.has_position=true;o.localization="reliable";o.position={0,0,3};o.radius=.1;
+  assert(r.ingest(o,1.4).accepted);q.sync(r,1.4);
+  std::optional<StaticGuidanceEvents::Work> work;
+  if(phase){
+   work=q.start();assert(work&&q.usable(work->token,1.4));
+   if(phase==2)assert(q.finish(work->token));
+  }
+  TargetVisibility v;v.key=o.key;v.capture=2.;v.anchor_capture=1.4;v.frame_version="map";
+  v.center={0,0,3};v.extent={.1,.1,.1};v.state=state;
+  v.scope="visible_surface_region";v.model_id="test";
+  assert(r.observeVisibility(v,2.));q.sync(r,2.);
+  if(work){
+   assert(!q.usable(work->token,2.)&&!q.current(*work)&&!q.refreshExecuting(*work));
+   q.retry(work->token);
+  }
+  assert(!q.start(2.)&&q.review_budget.reservations.size()==(phase?1:0));
+  assert(r.records.at(o.key).has_anchor&&r.records.at(o.key).last==1.4);
+  v.capture=2.1;v.state="unknown";assert(r.observeVisibility(v,2.1));q.sync(r,2.1);
+  assert(!q.start(2.1));
+  // An unrelated source can still qualify. A merge and split cannot revive the old frame.
+  auto b=o;b.key.counter=2;b.capture=2.2;b.support_first=1.8;
+  assert(r.ingest(b,2.2).accepted);q.sync(r,2.2);
+  r.aliases.push_back({o.key,b.key,1,1,"map",0.});q.sync(r,2.2);
+  r.aliases.clear();q.sync(r,2.2);
+  auto other=q.start(2.2);assert(other&&other->evidence.key==b.key&&q.finish(other->token));
+  assert(!q.start(2.2));
+  ++o.sequence;o.capture=4.;o.support_first=3.5;
+  assert(r.ingest(o,4.).accepted);q.sync(r,4.);
+  auto fresh=q.start(4.);assert(fresh&&fresh->evidence.capture==4.);
+ }
+}
+''')
