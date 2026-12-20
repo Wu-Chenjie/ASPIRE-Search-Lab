@@ -208,6 +208,7 @@ class PresenceTrack:
     visual_reason:str='insufficient_rgb_sequence'
     rgb_hits:list=field(default_factory=list)
     low_score_return_s:float=-1.
+    rgb_quorum:object=None
     nav_hits:list=field(default_factory=list)
     nav_supported:bool=False
     captures:int=0
@@ -376,6 +377,23 @@ class PresenceTracker:
         # near limit of person_depth_pixels. No object range is inferred.
         chord = np.linalg.norm(current['rotation'] - previous['rotation']) / np.sqrt(2.)
         return np.linalg.norm(current['origin'] - previous['origin']) <= .25 * chord
+
+    def _partial_return(self, track, view, support):
+        # Compare to one trusted mask from before the confidence gap.
+        # A chain of low-score matches can keep a partial silhouette linked.
+        stamp, previous, mask = track.rgb_quorum
+        if mask is None or support is None or mask.shape != support[0].shape:
+            return False
+        hits = track.rgb_hits
+        if not any(a >= stamp and b-a > self.visual.min_span_s/2 + 1e-9
+                   for a, b in zip(hits, hits[1:])):
+            return False
+        projection = rotation_projection(previous, view)
+        if projection is None or not self._rotation_dominant(previous, view):
+            return False
+        prior = projected_mask(mask, projection)
+        common = np.count_nonzero(prior & support[0])
+        return 2*common <= max(np.count_nonzero(prior), support[1])
 
     def _assign(self, detections, tracks, previous_ns, stamp_ns, depth, masks, view):
         """Lock uncontested continuations, then recompute both residual degrees."""
@@ -587,11 +605,14 @@ class PresenceTracker:
                 t.rgb_hits=capture_support(t.rgb_hits,capture,t.confidence,self.visual)
             else:
                 t.rgb_hits=[s for s in t.rgb_hits if capture<=s+self.visual.max_gap_s]
-            if t.rgb_hits:
+            if t.rgb_quorum and (not t.rgb_hits or t.rgb_quorum[0]<t.rgb_hits[0]):
+                t.rgb_quorum=None
+            if (t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames
+                    and t.rgb_hits[-1]==capture):
+                if t.rgb_quorum is None:
+                    t.rgb_quorum=(capture,view,t.association_mask)
                 span=t.rgb_hits[-1]-t.rgb_hits[0]
-                if (t.visual_state!='visually_confirmed' and len(t.rgb_hits)>=self.visual.min_frames
-                        and t.rgb_hits[-1]==capture and span+1e-9>=self.visual.min_span_s
-                        and t.rgb_hits[-2]>=t.low_score_return_s):
+                if span+1e-9>=self.visual.min_span_s and t.rgb_hits[-2]>=t.low_score_return_s:
                     # For a clipped mask, wait if the first vote stands a full
                     # support interval apart or the last gap dominates the span.
                     support=masks[raw_index]
@@ -602,9 +623,13 @@ class PresenceTracker:
                         if mask[0].any() or mask[-1].any() or mask[:,0].any() or mask[:,-1].any():
                             t.visual_reason='isolated_border_vote'
                             continue
+                    if self._partial_return(t, view, support):
+                        t.visual_reason='partial_rgb_return'
+                        continue
+                    t.rgb_quorum=None
                     t.visual_state='visually_confirmed';t.visual_reason='continuous_trusted_rgb';t.confirmed_capture_s=capture;t.confirmed_processing_s=processing_s
                     self.event(t,'visual_confirmed',capture,processing_s,algorithm_judgement=True,identity_scope='short_time_image_association',rgb_frames=len(t.rgb_hits),rgb_span_s=span)
-            elif t.visual_state!='visually_confirmed':t.visual_reason='rgb_confidence_below_gate'
+            elif not t.rgb_hits and t.visual_state!='visually_confirmed':t.visual_reason='rgb_confidence_below_gate'
         for t in self.tracks:
             if t.id not in used:
                 t.lifecycle_state='lost';t.position=None

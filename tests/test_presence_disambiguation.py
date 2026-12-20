@@ -264,3 +264,49 @@ def test_clipped_sequence_with_isolated_first_vote(second, bottom, wait):
     assert len(track.rgb_hits) == 10
     assert track.confirmed_capture_s == pytest.approx(3.05 if wait else 2.20)
     assert sum(e['event']=='visual_confirmed' for e in t.events) == 1
+
+
+@pytest.mark.parametrize('gap,trim,wait', [(401, 20, True), (400, 20, False), (401, 19, False)])
+def test_partial_mask_after_quorum_and_vote_gap(gap, trim, wait):
+    from person_search.presence import PresenceConfig
+    t = PresenceTracker(PresenceConfig(min_frames=5, min_span_s=.8))
+    for ms in (1000, 1100, 1200, 1300, 1400):
+        put(t, ms, [person(80)], view())
+    for ms in (1500, 1600, 1700):
+        put(t, ms, [person(80, .55, trim=trim)], view())
+    assert put(t, 1400+gap, [person(80, trim=trim)], view()) == {0: 1}
+    track = t.at(1)
+    assert (track.visual_state == 'person_candidate') == wait
+    assert len(track.rgb_hits) == 6 and len(track.nav_hits) == 9
+    put(t, 1850, [person(80, trim=trim)], view())
+    assert (track.visual_state == 'person_candidate') == wait
+    put(t, 1870, [person(80, .55)], view())
+    assert (track.visual_state == 'person_candidate') == wait
+    put(t, 1900, [person(80)], view())
+    assert track.confirmed_capture_s == pytest.approx(1.9 if wait else (1400+gap)/1000)
+    assert sum(e['event']=='visual_confirmed' for e in t.events) == 1
+
+
+def test_quorum_comparison_uses_rotation_and_ignores_expired_votes():
+    from person_search.presence import PresenceConfig
+    config = PresenceConfig(min_frames=5, min_span_s=.8)
+    first, turned = view(), view(.13)
+    full = person(80)
+    moved = PersonMask(rotated_box(full.box, first, turned), .8,
+                       projected_mask(full.mask, rotation_projection(first, turned)))
+    assert 2*np.count_nonzero(full.mask & moved.mask) < moved.mask.sum()
+    t = PresenceTracker(config)
+    for ms in (1000, 1100, 1200, 1300, 1400):
+        put(t, ms, [full], first)
+    assert put(t, 1850, [moved], turned) == {0: 1}
+    assert t.at(1).confirmed_capture_s == pytest.approx(1.85)
+
+    t = PresenceTracker(config)
+    for ms in (1000, 1100, 1200, 1300, 1400):
+        put(t, ms, [full], first)
+    put(t, 1500, [person(80, .5, trim=22)], first)
+    for ms in (1900, 2200, 2500, 2800, 3000, 3300):
+        put(t, ms, [person(80, trim=22)], first)
+    assert t.at(1).visual_state == 'person_candidate'
+    put(t, 3450, [person(80, trim=22)], first)
+    assert t.at(1).confirmed_capture_s == pytest.approx(3.45)
