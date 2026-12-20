@@ -167,7 +167,7 @@ def discard_superseded_rgb(node,ns):
 
 def process_presence(node,queues,history,*,selected=None):
     from rclpy.time import Time
-    from tf2_ros import TransformException
+    from tf2_ros import ExtrapolationException, TransformException
     from cv2 import error as OpenCVError
     now_ns = node.get_clock().now().nanoseconds
     now = now_ns * 1e-9
@@ -291,7 +291,9 @@ def process_presence(node,queues,history,*,selected=None):
                 if node.evidence_dir:node.save_evidence(str(geo_ns)+'-geometry.npz',stamp_ns=geo_ns,depth=data,k=intrinsics,camera_to_map=transform,registration_json=json.dumps(registration_quality))
             except (ValueError,RuntimeError,OSError,OpenCVError,TransformException) as e:
                 node.rejected+=1;tracker.reject_localization(geo_ns,node.get_clock().now().nanoseconds*1e-9,str(e));node.timing(geo_ns,'localization_rejected',str(e))
-                if node.registry_mode:node.registry_evidence.reject(tracker,geo_ns,node.get_clock().now().nanoseconds*1e-9,str(e))
+                if node.registry_mode:
+                    reason = 'missing_capture_tf' if isinstance(e, ExtrapolationException) else str(e)
+                    node.registry_evidence.reject(tracker,geo_ns,node.get_clock().now().nanoseconds*1e-9,reason)
             node.last_ns=geo_ns
     elif ns is not None and ns>node.last_ns:
         tracker.pending_localization(ns,node.get_clock().now().nanoseconds*1e-9,'missing_registered_capture_pair_or_pose')

@@ -15,12 +15,13 @@ from person_search import surface
 from person_search import presence_adapter as adapter
 from test_surface_components import sample,K,T
 
-@pytest.mark.parametrize('delivery',['same_capture','confirmation','slow_trace','absent','future_capture','no_pose','evicted_capture'])
+@pytest.mark.parametrize('delivery',['tf_extrapolation','same_capture','confirmation','slow_trace','absent','future_capture','no_pose','evicted_capture'])
 def test_process_uses_only_already_delivered_registered_capture_without_waiting(monkeypatch,delivery):
     fake=ModuleType('rclpy.time');fake.Time=lambda **kw:kw
     monkeypatch.setitem(sys.modules,'rclpy.time',fake)
     class TransformException(Exception):pass
-    monkeypatch.setitem(sys.modules,'tf2_ros',N(TransformException=TransformException))
+    class ExtrapolationException(TransformException):pass
+    monkeypatch.setitem(sys.modules,'tf2_ros',N(TransformException=TransformException,ExtrapolationException=ExtrapolationException))
     d,depth=sample();depth[:]=2.;ns=1_000_000_000
     duplicate=PersonMask(d.box,d.confidence-.1,d.mask)
     real_localize=surface.localize_surfaces
@@ -70,6 +71,7 @@ def test_process_uses_only_already_delivered_registered_capture_without_waiting(
     node.publish_person_masks=lambda stamp,image,dets,associations:masks.append((stamp,list(associations)))
     node.detect_semantics=detect
     def capture_world(node,frame,stamp,hist,Time):
+        if delivery=='tf_extrapolation':raise ExtrapolationException('would require extrapolation')
         if hist.at(stamp*1e-9) is None:raise ValueError('missing_capture_pose_bracket')
         return T.copy()
     monkeypatch.setattr(adapter,'capture_world',capture_world)
@@ -103,7 +105,11 @@ def test_process_uses_only_already_delivered_registered_capture_without_waiting(
     else:
         assert node.tracker.tracks[0].captures==1 and node.tracker.tracks[0].visual_state=='person_candidate'
     assert len(published)==1 and not published[0]['observations'][0]['has_position']
-    if delivery in ('same_capture','confirmation','slow_trace'):
+    if delivery=='tf_extrapolation':
+        assert node.processed==0 and node.last_ns==ns and registered==[]
+        assert published[0]['observations'][0]['identity_input_state']=='unavailable'
+        assert node.tracker.at(1).localization_reasons==['missing_capture_tf']
+    elif delivery in ('same_capture','confirmation','slow_trace'):
         if delivery=='slow_trace':assert trace_calls==['detect']
         assert node.processed==1 and node.last_ns==ns
         assert registered==[(rgb,dm)] and views[0] is not None
@@ -183,7 +189,9 @@ def test_empty_detections_skip_geometry_prep_and_strict_calibration_hash_caches(
     monkeypatch.setitem(sys.modules, 'rclpy.time', fake)
     class TransformException(Exception):
         pass
-    monkeypatch.setitem(sys.modules, 'tf2_ros', N(TransformException=TransformException))
+    class ExtrapolationException(TransformException):
+        pass
+    monkeypatch.setitem(sys.modules, 'tf2_ros', N(TransformException=TransformException, ExtrapolationException=ExtrapolationException))
 
     _, depth = sample()
     depth[:] = 2.

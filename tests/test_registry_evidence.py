@@ -86,3 +86,34 @@ def test_historical_bearing_keeps_its_capture_support_and_never_binds_to_adjacen
     historical=wire.batch(tracker,old_ns,10.02)['observations'][0]
     assert not current['has_bearing']
     assert historical['has_bearing'] and historical['support_captures']==1
+
+
+def test_missing_tf_never_supplies_a_point_or_breaks_same_calibration_support():
+    detection, depth = sample()
+    depth[:] = 2.
+    for failure, calibration, expected in (
+        ('missing_capture_tf', 'a', True),
+        ('missing_capture_tf', 'b', False),
+        ('invalid_calibration', 'a', False),
+    ):
+        tracker = PresenceTracker()
+        wire = RegistryEvidence(session='missing-tf')
+        for ms in (0, 200, 350, 400):
+            ns = 10_000_000_000 + ms * 1_000_000
+            now = ns * 1e-9 + .01
+            tracker.observe_rgb([detection], ns, 320, 240, now)
+            if ms == 200:
+                wire.reject(tracker, ns, now, failure)
+            else:
+                registration = dict(calibration_id='a' if ms == 0 else calibration, depth_stamp_ns=ns)
+                rows, _ = localize_surfaces([detection], depth, K, T, registration_quality=registration)
+                wire.capture(tracker, ns, rows, now)
+            row, = wire.batch(tracker, ns, now)['observations']
+            assert row['has_position'] == (expected and ms == 400)
+            if ms == 200:
+                assert row['identity_input_state'] == 'unavailable'
+                assert 'identity_surface_policy' not in row
+        if expected:
+            point = tracker.at(1).position
+            assert point['capture_time_s'] == ns * 1e-9
+            assert point['first_support_time_s'] == 10.

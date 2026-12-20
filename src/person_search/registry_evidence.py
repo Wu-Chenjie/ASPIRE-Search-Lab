@@ -54,7 +54,9 @@ class RegistryEvidence:
                 fusion.state = 'unknown'
                 fusion.reasons = ['awaiting_registered_surface']
             elif state == 'unavailable':
-                fusion.reject(reason, preserve_qualified=reason == 'stale_after_inference')
+                # A missing transform contributes no measurement. A later fresh
+                # capture must still pass the calibration, span and scatter gates.
+                fusion.reject(reason, preserve_qualified=reason in ('stale_after_inference', 'missing_capture_tf'))
             else:
                 index = association['raw_index']
                 row = rows[index] if index < len(rows) else None
