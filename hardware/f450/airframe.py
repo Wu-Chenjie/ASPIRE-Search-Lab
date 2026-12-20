@@ -12,6 +12,8 @@ from build123d import (
     Color,
     Compound,
     Edge,
+    ExportDXF,
+    ExportSVG,
     Face,
     Location,
     Plane,
@@ -33,8 +35,14 @@ LIDAR_BASE = 122
 CAMERA = (109, 0, -23)
 DOWN = 15
 PACK = (136, 42, 29.5)
-PACK_X = -8
-GROUND = -181
+PACK_X = 0
+SKID_LENGTH, SKID_WIDTH, SKID_HEIGHT = 330, 265, 190
+ARCH_X, BOLT_Y = 77, 18
+TUBE_Y, TUBE_R = 34, 4
+SHIM = 2
+GROUND = -SHIM - SKID_HEIGHT
+ROOT_TOP = (42, 58)
+ROOT_BASE = 58
 ARMS = [(1, -45, 1, 22), (2, 135, 1, 57), (3, 45, -1, -24), (4, -135, -1, -63)]
 COLORS = dict(
     red="d62836",
@@ -175,27 +183,39 @@ LIVOX_HOLES = [(i * 24, j * 18) for i in SIGNS for j in SIGNS]
 
 
 @lru_cache(None)
+def button(d, length):
+    # The bore represents the major diameter. No helical thread.
+    return socket(0.93 * d).fuse(cyl((0, 0, -length), d / 2, length))
+
+
+def bolt(x, y, z, d, length, upward=False):
+    add(
+        f"M{d}x{length}",
+        "steel",
+        button(d, length).moved(Pos(x, y, z) * Rot(180 if upward else 0, 0, 0)),
+    )
+
+
+@lru_cache(None)
 def mould():
-    # Injection moulded arm. Alternating through pockets leave a continuous X web.
-    outer = poly(
+    body = poly(
         [
-            (55, -18),
+            (37, -16),
             (84, -18),
             (194, -10.8),
             (226, -15),
             (226, 15),
             (194, 10.8),
             (84, 18),
-            (55, 18),
+            (37, 16),
         ],
         20,
         12,
     )
-    outer = outer.fuse(cyl((225, 0, 20), 15.5, 12))
-    tools = []
-    for a in range(82, 201, 24):
-        b = a + 24
-        w = 15.1 - (a - 82) * 0.056
+    body = body.fuse(cyl((225, 0, 20), 15.5, 12))
+    tools = [block((50, 0, 26), (34, 13, 16), 4)]
+    for a in range(82, 200, 24):
+        b, w = a + 24, 15.1 - (a - 82) * 0.056
         for i in SIGNS:
             tools.append(
                 poly([(a + 2, i * w), (b - 2, i * (w - 1)), (a + 12, i * 1.7)], 18, 17)
@@ -203,13 +223,14 @@ def mould():
         tools.append(poly([(a + 1, -w + 2), (a + 1, w - 2), (a + 10, 0)], 18, 17))
         tools.append(poly([(b - 1, -w + 3), (b - 1, w - 3), (b - 10, 0)], 18, 17))
     for x, y in [(0, 8), (0, -8), (9.5, 0), (-9.5, 0), (0, 0)]:
-        tools.append(cyl((225 + x, y, 19), 1.65 if x or y else 4, 15))
-    for y in SIGNS:
-        tools.append(cyl((65, 11 * y, 19), 1.65, 14))
+        tools.append(cyl((225 + x, y, 19), 1.75 if x or y else 4, 15))
+    for x in ROOT_TOP:
+        for s in SIGNS:
+            tools.append(cyl((x, 11.5 * s, 26), 2.45, 7))
     tools.append(block((208, 0, 26), (4.8, 14.6, 16), 2.25))
-    web = outer.cut(*tools)
-    web = web.fillet(0.47, web.edges().filter_by(Axis.Z))
-    return web
+    tools.append(block((231, 0, 24), (43.5, 36, 10)))
+    web = body.cut(*tools)
+    return web.fillet(0.45, web.edges().filter_by(Axis.Z))
 
 
 def arm(index, angle):
@@ -217,21 +238,52 @@ def arm(index, angle):
     select(f"02 Arm M{index}", loc)
     color = "red" if abs(angle) < 90 else "ivory"
     add("F450 truss", color, mould())
-    mark(f"M{index}", (68, 0, 34.1), 5, (0, 0, 90), "ivory")
+    mark(
+        f"M{index}", (72, 0, 32.1), 5, (0, 0, 90), "ivory" if color == "red" else "gun"
+    )
     for s in SIGNS:
-        add("Root boss", color, ring((65, 11 * s, 2), 4.85, 1.65, 18))
-        beam("Root gusset", color, (66, 11 * s, 4), (97, 12 * s, 21), 3, 4)
-        screw(65, 11 * s, 34)
-        screw(65, 11 * s, 0, rot=(180, 0, 0))
+        y = 11 * s
+        add(
+            "Root boss",
+            color,
+            cyl((ROOT_BASE, y, 2), 4.7, 18).cut(cyl((ROOT_BASE, y, 2), 2.45, 6)),
+        )
+        add(
+            "Flared web",
+            color,
+            Solid.extrude(
+                Face(
+                    Wire.make_polygon(
+                        [
+                            (ROOT_BASE + 4, y - 1.5, 3),
+                            (ROOT_BASE + 4, y - 1.5, 20),
+                            (89, y - 1.5, 20),
+                            (73, y - 1.5, 16),
+                            (65, y - 1.5, 10),
+                        ]
+                    )
+                ),
+                (0, 3, 0),
+            ),
+        )
+        add("Bottom insert", "brass", ring((ROOT_BASE, y, 2), 2.45, 1.26, 6))
+        for x in ROOT_TOP:
+            add("Top insert", "brass", ring((x, 11.5 * s, 26), 2.45, 1.26, 6))
     for y in (-9, 9):
         beam("Landing spur", color, (191, y, 20), (201, y, -8), 3, 3.8)
         beam("Landing spur", color, (204, y, 20), (201, y, -8), 3, 3.8)
     box("Toe", color, (201, 0, -8), (7, 21, 4), 1.4, True)
+    select(f"22 Arm fasteners M{index}", loc)
+    for s in SIGNS:
+        bolt(ROOT_BASE, 11 * s, 0, 2.5, 6, True)
+        for x in ROOT_TOP:
+            bolt(x, 11.5 * s, 36, 2.5, 8)
     select(f"03 ESC M{index}", loc)
     box("Heat shrink", "rubber", (143, 0, 14), (53, 23, 11.8), 2.8, True)
     box("FET plate", "alu", (143, 0, 8.1), (34, 19, 0.7), 1.2)
     box("ESC print", "carbon", (143, 0, 7.65), (32, 17, 0.3), 1)
-    mark(f"OPTO   M{index}", (143, 0, 7.42), 4, (180, 0, 0))
+    mark("30A", (143, 0, 7.42), 8, (180, 0, 0))
+    mark(f"BRUSHLESS    M{index}", (143, 5.6, 7.42), 1.85, (180, 0, 0))
     for x in [121, 165]:
         outer = block((x, 0, 20), (3, 34.4 if x == 121 else 29, 27), 1, True)
         width = 34.4 if x == 121 else 29
@@ -251,7 +303,7 @@ def arm(index, angle):
                 (208, y, 17),
                 (208.01, y, 23),
                 (208, y, 35),
-                (213.6, y, 35),
+                (213, y, 35),
             ],
         )
     for s, c in [(-1, "plus"), (1, "ink")]:
@@ -259,10 +311,16 @@ def arm(index, angle):
             "Bus " + c,
             c,
             1.3,
-            [(117, 4 * s, 13), (99, 4 * s, 13), (83, 4 * s, 6), (67, 2.5 * s, 4)],
+            [
+                (117, 4 * s, 13),
+                (99, 4 * s, 13),
+                (83, 4 * s, 6),
+                (57, 3 * s, 6),
+                (41, 3 * s, 4),
+            ],
         )
-        pin("Pad", "gold", (67, 2.5 * s, 2), 2.1, 0.3)
-        pin("Solder", "alu", (67, 2.5 * s, 2.3), 1.9, 1.7)
+        pin("Pad", "gold", (41, 3 * s, 2), 2.1, 0.3)
+        pin("Solder", "alu", (41, 3 * s, 2.3), 1.9, 1.7)
 
 
 @lru_cache(None)
@@ -318,8 +376,18 @@ def motor(index, angle, hand, pose):
     loc = Rot(0, 0, angle) * Pos(MOTOR_RADIUS, 0, 0)
     select(f"04 Motor M{index}", loc)
     for x, y in [(0, 8), (0, -8), (9.5, 0), (-9.5, 0)]:
-        screw(x, y, 17, 2.35, (180, 0, 0))
-    pin("Stator foot", "steel", (0, 0, 32), 12.3, 3.4)
+        add("Spacer 1 mm", "steel", ring((x, y, 25), 2.8, 1.6, 1))
+        bolt(x, y, 25, 3, 10, True)
+    add(
+        "Stator foot",
+        "steel",
+        cyl((0, 0, 32), 12.3, 3.4).cut(
+            *[
+                cyl((x, y, 32), 1.51, 3.2)
+                for x, y in [(0, 8), (0, -8), (9.5, 0), (-9.5, 0)]
+            ]
+        ),
+    )
     pin("Insulator", "dark", (0, 0, 35.4), 11.5, 1.5)
     add("2212 rotor bell", "alu", ring((0, 0, 36.9), 14, 12.5, 16.4))
     add("Shoulder", "steel", ring((0, 0, 53.3), 13.8, 12.5, 0.9))
@@ -367,24 +435,28 @@ def motor(index, angle, hand, pose):
         arc = Solid.make_cylinder(radius + width, h, Plane((0, 0, z)), 214)
         arc = arc.cut(cyl((0, 0, z), radius, h))
         add("Perimeter", "carbon", arc.moved(Rot(0, 0, -107)))
-    shoe = ring((0, 0, 17), 15.5, 5, 3)
+    shoe = ring((0, 0, 26), 15.5, 5, 3)
     add(
         "Guard seat",
         "carbon",
         shoe.cut(
             *[
-                cyl((x, y, 16), 1.7, 5)
+                cyl((x, y, 25), 1.7, 5)
                 for x, y in [(0, 8), (0, -8), (9.5, 0), (-9.5, 0)]
             ]
         ),
     )
     for a in [-102, -51, 0, 51, 102]:
         c, s = cos(radians(a)), sin(radians(a))
-        beam("Radial rib", "carbon", (13 * c, 13 * s, 18), (125 * c, 125 * s, 36), 5, 3)
+        beam(
+            "Radial rib", "carbon", (13 * c, 13 * s, 27.1), (125 * c, 125 * s, 36), 5, 3
+        )
         beam(
             "Upturn", "carbon", (124 * c, 124 * s, 35.5), (133 * c, 133 * s, 53), 5, 3.4
         )
-        beam("Stiffener", "gun", (18 * c, 18 * s, 19), (117 * c, 117 * s, 35), 1.5, 4.3)
+        beam(
+            "Stiffener", "gun", (18 * c, 18 * s, 27.8), (117 * c, 117 * s, 35), 1.5, 4.3
+        )
     for a in [-106, 100]:
         stripe = Solid.make_cylinder(GUARD_R + 4.1, 17, Plane((0, 0, 49.8)), 6)
         add(
@@ -394,80 +466,151 @@ def motor(index, angle, hand, pose):
         )
 
 
-def decks():
-    select("01 Chassis")
-    for top, z in [(False, 0), (True, 32)]:
+def root_bores(top, z):
+    return [
+        cyl((x, s * (11.5 if top else 11), z - 1), 1.6, 4).moved(Rot(0, 0, a))
+        for _, a, _, _ in ARMS
+        for x in (ROOT_TOP if top else (ROOT_BASE,))
+        for s in SIGNS
+    ]
+
+
+def circuit_board(top):
+    z = 32 if top else 0
+    name = "Upper deck" if top else "PDB"
+    select("20 Upper plate" if top else "21 Distribution board")
+    slots = []
+    if top:
         outline = [
-            (68, -29),
-            (68, 29),
-            (64, 40),
-            (65, 53),
-            (54, 65),
-            (39, 64),
-            (22, 55),
-            (-22, 55),
-            (-39, 64),
-            (-54, 65),
-            (-65, 53),
-            (-64, 40),
-            (-68, 29),
-            (-68, -29),
-            (-64, -40),
-            (-65, -53),
-            (-54, -65),
-            (-39, -64),
-            (-22, -55),
-            (22, -55),
-            (39, -64),
-            (54, -65),
-            (65, -53),
-            (64, -40),
+            (53, 35),
+            (35, 53),
+            (-35, 53),
+            (-53, 35),
+            (-53, -35),
+            (-35, -53),
+            (35, -53),
+            (53, -35),
         ]
-        if not top:
-            outline = [
-                (86, -30),
-                (86, 30),
-                *outline[2:12],
-                (-86, 30),
-                (-86, -30),
-                *outline[14:],
-            ]
-        holes = [
-            cyl((65, s * 11, z - 1), 1.7, 4).moved(Rot(0, 0, a))
-            for _, a, _, _ in ARMS
-            for s in SIGNS
+        slots.append(cyl((0, 0, 31), 13.5, 4))
+        for a in range(0, 360, 90):
+            for y, w in [(22.5, 10), (38.5, 6.5)]:
+                slots.append(
+                    block((0, y, 33), (29, w, 5), w / 2 - 0.01).moved(Rot(0, 0, a))
+                )
+    else:
+        outline = [
+            (90, 25),
+            (86, 29),
+            (60, 29),
+            (30, 59),
+            (-30, 59),
+            (-60, 29),
+            (-86, 29),
+            (-90, 25),
+            (-90, -25),
+            (-86, -29),
+            (-60, -29),
+            (-30, -59),
+            (30, -59),
+            (60, -29),
+            (86, -29),
+            (90, -25),
         ]
-        if top:
-            holes += [cyl((x, y, z - 1), 1.6, 4) for x, y in POSTS]
-            holes += [block((0, 45 * s, z + 1), (37, 6, 5), 2.9) for s in SIGNS]
-            holes += [block((57 * s, 0, z + 1), (8, 44, 5), 2.9) for s in SIGNS]
-        else:
-            holes += [
-                block((x, y, z + 1), (15, 4, 6), 1.8)
-                for x in (-43, 27)
-                for y in (-25, 25)
-            ]
-            holes += [cyl((x, y, z - 1), 1.6, 4) for x in (-28, 28) for y in (-31, 31)]
-            holes += [cyl((78, s * 20, z - 1), 1.65, 4) for s in SIGNS]
-        board = poly(outline, z, 2)
-        board = board.fillet(3, board.edges().filter_by(Axis.Z))
-        add("Upper deck" if top else "PDB", "board", board.cut(*holes))
-        for a, b in zip(outline, outline[1:] + outline[:1]):
-            beam(
-                "FR4 edge",
-                "edge",
-                (*[0.978 * v for v in a], z + 2.04),
-                (*[0.978 * v for v in b], z + 2.04),
-                0.7,
-                0.09,
+        slots.append(block((0, 0, 1), (40, 3.2, 4), 1.59))
+        for s in SIGNS:
+            slots.extend(
+                [
+                    block((0, 9 * s, 1), (28, 2.7, 4), 1.34),
+                    block((46 * s, 0, 1), (11, 33, 4), 1.5),
+                    block((0, 46 * s, 1), (33, 12, 4), 2.5),
+                ]
             )
-    for i in SIGNS:
-        for j in SIGNS:
-            x, y = 49 * i, 43 * j
-            add("Aluminium pillar", "anodized", hexagon(x, y, 34, 3.6, 39))
-            add("Aluminium pillar", "anodized", hexagon(x, y, 75, 3.6, 44))
-            for z in [34, 71.8, 75, 117.8]:
-                pin("Shoulder", "steel", (x, y, z), 3.8, 1.2)
+            for t in SIGNS:
+                slots.append(block((70 * s, BOLT_Y * t, 1), (30, 4.2, 4), 2.09))
+    board = poly(outline, z, 2)
+    if top:
+        board = board.cut(
+            *[cyl((158.5 * s, 0, 31), 110, 4) for s in SIGNS],
+            *[cyl((0, 158.5 * s, 31), 110, 4) for s in SIGNS],
+        )
+    board = board.fillet(2.5, board.edges().filter_by(Axis.Z))
+    for _, a, _, _ in ARMS:
+        loc = Rot(0, 0, a)
+        if top:
+            slots.append(block((50, 0, 33), (9.5, 18, 4), 4.74).moved(loc))
+        else:
+            slots.append(block((54, 0, 1), (10, 10, 4), 1).moved(loc))
+            for j in range(3):
+                for k in range(6):
+                    add(
+                        "Plated via",
+                        "edge",
+                        ring(
+                            (39 + 1.7 * j, 1.7 * k - 4.25, -0.04), 0.59, 0.28, 0.04
+                        ).moved(loc),
+                    )
+        for x in ROOT_TOP if top else (ROOT_BASE,):
+            for s in SIGNS:
+                y = s * (11.5 if top else 11)
+                add(
+                    "Annulus",
+                    "edge",
+                    ring((x, y, 34 if top else -0.04), 2.66, 1.6, 0.04).moved(loc),
+                )
+    # Printed margins on the outward face, preserving continuous structural FR4.
+    face = board.faces().sort_by(Axis.Z)[-1 if top else 0]
+    margin = face.outer_wire().offset_2d(-1.15)
+    d = (0, 0, 0.04 if top else -0.04)
+    add("Laminate border", "edge", Solid.extrude(Face(face.outer_wire(), [margin]), d))
+    for slot in slots:
+        if top or slot is slots[3]:
+            rim = slot.faces().sort_by(Axis.Z)[-1].outer_wire()
+            add(
+                "Window plating",
+                "edge",
+                Solid.extrude(Face(rim.offset_2d(1), [rim]), d).moved(
+                    Pos(0, 0, (34 if top else 0) - rim.center().Z)
+                ),
+            )
+    add(name, "board", board.cut(*slots, *root_bores(top, z)))
+
+
+def decks():
+    circuit_board(True)
+    circuit_board(False)
+    select("01 Chassis")
+    base = block((0, 0, 35), (110, 100, 2), 5)
+    add(
+        "G10 load spreader",
+        "carbon",
+        base.cut(
+            *root_bores(True, 34),
+            *[cyl((x, y, 33), 1.65, 4) for x, y in POSTS],
+            *[Solid.make_cone(3.05, 1.55, 1.5, Plane((x, y, 34))) for x, y in POSTS],
+            block((-55, 0, 35), (10, 44, 4), 4),
+            cyl((0, 0, 33), 13, 4),
+            *[block((0, 38 * s, 35), (49, 8, 5), 3.95) for s in SIGNS],
+        ),
+    )
+    for x, y in POSTS:
+        # Countersunk M3 on the overhanging corners, flush against the arm.
+        seat = Solid.make_cone(3, 1.5, 1.5, Plane((x, y, 34)))
+        add(
+            "Flush stud M3",
+            "steel",
+            seat.fuse(cyl((x, y, 35.5), 1.5, 6.5)).cut(hexagon(x, y, 34, 1.12, 1)),
+        )
+        add(
+            "Aluminium pillar",
+            "anodized",
+            hexagon(x, y, 36, 3.6, 37).cut(cyl((x, y, 35), 1.52, 39)),
+        )
+        add(
+            "Aluminium pillar",
+            "anodized",
+            hexagon(x, y, 75, 3.6, 44).cut(cyl((x, y, 74), 1.52, 46)),
+        )
+        pin("M3 coupling stud", "steel", (x, y, 67), 1.5, 14)
     # Tray with cooling windows. Standoffs bypass the vibration-isolated FC.
     vents = [block((x, 0, 74), (6, 54, 4), 2.9) for x in range(-28, 29, 14)]
     add(
@@ -485,7 +628,7 @@ def decks():
         plate.cut(*[cyl((x, y, 118), 1.65, 5) for x, y in POSTS + LIVOX_HOLES]),
     )
     for x, y in POSTS:
-        screw(x, y, 122)
+        bolt(x, y, 122, 3, 8)
     for x, y in LIVOX_HOLES:
         screw(x, y, 119, rot=(180, 0, 0))
     mark("ASPIRE   /   450", (50, 0, 122.05), 5, (0, 0, 90))
@@ -534,7 +677,6 @@ def lidar(path):
 
 def autopilot():
     select("09 Pixhawk")
-    box("Isolation base", "carbon", (0, 0, 35), (97, 71, 2), 6)
     for x in (-42, 42):
         for y in (-30, 30):
             for z, r, h in [(36, 5.2, 1.2), (37.2, 4.5, 5.3), (44.5, 4.9, 1.2)]:
@@ -625,9 +767,9 @@ def autopilot():
             ),
         ]
         if i == 4:
-            route += [(-60, -23, 19), (-43, -40, 17)]
+            route += [(-49, -21, 17), (-32, -28, 15), (-40, -40, 16)]
         elif i == 2:
-            route += [(-54, 1, 17), (-50, 22, 18), (-42, 42, 17)]
+            route += [(-54, 1, 17), (-37, 18, 16), (-30, 28, 16), (-42, 42, 17)]
         else:
             route += [(-41, y + 1.8, 18), (18, sign * 15, 18), (40, sign * 40, 17)]
         cable(
@@ -791,75 +933,160 @@ def camera():
         screw(-15.5, 22.5 * i, 0, 2.55, (0, -90, 0))
     box("USB-C elbow", "ink", (-16.6, 32.3, -1), (8.2, 10, 6), 1.6, True)
     select("12 D435i")
-    box("Camera shoe", "anodized", (79, 0, -1.5), (14, 55, 3), 2)
     for i in SIGNS:
-        screw(78, 20 * i, 2, 2.65)
-        beam("Tilt bracket", "anodized", (80, 22.5 * i, -2), (98, 22.5 * i, -9), 9, 3)
+        y = 22.5 * i
+        add(
+            "Tilt bracket",
+            "anodized",
+            block((94.5, y, -4.55), (8, 9, 5.1), 1).cut(cyl((94.5, y, -6.6), 1.51, 5)),
+        )
+        bolt(94.5, y, 0, 3, 6)
+        beam("Tilt flange", "anodized", (94.5, y, -6.6), (97.7, y, -11), 8, 3)
+
+
+def arch(x):
+    # The opening below the slotted top flange provides side access to the nuts.
+    rail_z = GROUND + 9
+    foot = SKID_WIDTH / 2 - 9
+    shape = block((x, 0, -13), (12, 96, 22), 1.4).cut(block((x, 0, -13), (16, 82, 14)))
+    for s in SIGNS:
+
+        def point(y, z):
+            return Vector(x - 6, s * y, z)
+
+        a, b, c, d = (
+            point(45, -2),
+            point(89, -47),
+            point(foot + 3, rail_z),
+            point(foot - 3, rail_z),
+        )
+        e, f = point(45, -24), point(45, -10)
+        outer = Edge.make_bezier(b, point(112, -77), point(foot + 10, -140), c)
+        inner = Edge.make_bezier(d, point(foot + 2, -101), point(87, -35), e)
+        loop = Wire(
+            [
+                Edge.make_line(a, b),
+                outer,
+                Edge.make_line(c, d),
+                inner,
+                Edge.make_line(e, f),
+                Edge.make_line(f, a),
+            ]
+        )
+        leg = Solid.extrude(Face(loop), (12, 0, 0))
+        p, q, r = point(49, -12.5), point(77, -38), point(49, -20.2)
+        window = Wire(
+            [
+                Edge.make_line(p, q),
+                Edge.make_bezier(q, point(65, -28), point(56, -23), r),
+                Edge.make_line(r, p),
+            ]
+        )
+        leg = leg.cut(Solid.extrude(Face(window), (12, 0, 0)))
+        shape = shape.fuse(
+            leg,
+            cyl((x - 7, foot * s, rail_z), 6.5, 14, (1, 0, 0)),
+            cyl((x - 7, TUBE_Y * s, -27), 6.8, 14, (1, 0, 0)),
+        )
+        shape = shape.cut(
+            block((x, BOLT_Y * s, -4), (4.4, 22, 6), 2.19),
+            cyl((x - 8, foot * s, rail_z), 3.1, 16, (1, 0, 0)),
+            cyl((x - 8, TUBE_Y * s, -27), TUBE_R + 0.1, 16, (1, 0, 0)),
+        )
+    return shape
 
 
 def gear():
     select("13 Skids")
-    for s in SIGNS:
-        y = 118 * s
-        rod("Runner", "carbon", (-133, y, GROUND + 8), (133, y, GROUND + 8), 5)
-        for i in SIGNS:
-            x = 89 * i
-            a = (40 * i, 49 * s, -7)
-            b = (x, y, GROUND + 8)
-            rod("Carbon strut", "carbon", a, b, 5.5)
-            saddle = block((40 * i, 49 * s, -4), (20, 16, 8), 3, True)
-            add(
-                "Upper saddle",
-                "dark",
-                saddle.cut(cyl((38.184 * i, 53.74 * s, -3), 3, 4)),
-            )
-            for u in [-7, 7]:
-                screw(40 * i + u, 49 * s, -8, 2.5, (180, 0, 0))
-            d = Vector(b) - Vector(a)
-            for p, v in [(a, 1), (b, -1)]:
-                axis = d.normalized() * v
-                pin("Ferrule", "gun", p, 7.3, 20, axis)
-                pin(
-                    "Collar",
-                    "red" if i == 1 else "ivory",
-                    Vector(p) + axis * 16,
-                    7.5,
-                    3,
-                    axis,
-                )
-            rod(
-                "T grip",
-                "rubber",
-                (x - 11, y, GROUND + 8),
-                (x + 11, y, GROUND + 8),
-                7.5,
-            )
-            add(
-                "Foam sleeve",
-                "rubber",
-                ring((i * 101, y, GROUND + 8), 8, 5, 29, (i, 0, 0)),
-            )
-            pin("Cap", "gun", (i * 133, y, GROUND + 8), 5.3, 2, (i, 0, 0))
-            for j in range(4):
+    r = SKID_LENGTH / 2
+    for i in SIGNS:
+        add("Slotted bow", "carbon", arch(i * ARCH_X))
+        y, z = i * (SKID_WIDTH / 2 - 9), GROUND + 9
+        axis = (1, 0, 0)
+        add("Skid tube", "carbon", ring((-r, y, z), 3, 2, 2 * r, axis))
+        add(
+            "Payload tube",
+            "carbon",
+            ring((-123, i * TUBE_Y, -27), TUBE_R, TUBE_R - 1, 211, axis),
+        )
+        for a in [-123, 86]:
+            pin("End bung", "rubber", (a, i * TUBE_Y, -27), TUBE_R - 1, 2, axis)
+        for s in SIGNS:
+            start = s * (r - 37) - 22
+            for u, v, m in [
+                (0, 2, "yellow"),
+                (2, 11, "rubber"),
+                (11, 12.5, "yellow"),
+                (12.5, 31.5, "rubber"),
+                (31.5, 33, "yellow"),
+                (33, 42, "rubber"),
+                (42, 44, "yellow"),
+            ]:
                 add(
-                    "Grip",
-                    "ink",
-                    ring((i * (104 + j * 6), y, GROUND + 8), 8.02, 8, 1, (i, 0, 0)),
+                    "Shock sleeve",
+                    m,
+                    ring(
+                        (start + u, y, z), 9 if m == "rubber" else 8.7, 3, v - u, axis
+                    ),
                 )
-        rod("Cross brace", "anodized", (-61, 79 * s, -79), (61, 79 * s, -79), 2.4)
-        for i in SIGNS:
-            rod(
-                "Cross clamp",
-                "rubber",
-                (i * 59, 76 * s, -73),
-                (i * 63, 82 * s, -85),
-                6.6,
+
+    select("23 Saddle plates")
+    # The shared isolator carries the pack and the nose bracket without extra PCB holes.
+    outline = [
+        (-85, -27),
+        (-68, -27),
+        (-61, -21),
+        (61, -21),
+        (68, -27),
+        (100, -27),
+        (100, 27),
+        (68, 27),
+        (61, 21),
+        (-61, 21),
+        (-68, 27),
+        (-85, 27),
+    ]
+    tray = poly(outline, -SHIM, SHIM)
+    tray = tray.fillet(2, tray.edges().filter_by(Axis.Z))
+    tray = tray.cut(
+        *[cyl((94.5, i * 22.5, -3), 1.65, 4) for i in SIGNS],
+        *[block((i * 35, 0, 0), (14, 46, 2.2)) for i in SIGNS],
+        *[block((x, 0, -1), (w, 30, 4), 5) for x, w in [(-54, 17), (0, 45), (54, 17)]],
+    )
+    for i in SIGNS:
+        x = i * ARCH_X
+        bores = [cyl((x, s * BOLT_Y, -10), 1.65, 16) for s in SIGNS]
+        tray = tray.cut(*bores)
+        add(
+            "Lower bridge G10",
+            "anodized",
+            block((x, 0, -7), (11.5, 52, 2), 1.5).cut(*bores),
+        )
+        for s in SIGNS:
+            y = s * BOLT_Y
+            cap = block((i * 70, y, 3), (34, 10, 2), 1.5)
+            key = block((i * 70, y, 1.125), (29.6, 3.8, 1.75), 1.89)
+            add("Keyed G10 strip", "anodized", cap.fuse(key).cut(*bores))
+    add("G10 pack cradle", "board", tray)
+
+    select("24 Skid fasteners")
+    for i in SIGNS:
+        for s in SIGNS:
+            x, y = i * ARCH_X, s * BOLT_Y
+            bolt(x, y, 4.5, 3, 18)
+            for z in [4, -8.5]:
+                add("M3 flat washer", "alu", ring((x, y, z), 3.5, 1.6, 0.5))
+            add(
+                "M3 locknut",
+                "steel",
+                hexagon(x, y, -11.5, 3.175, 3).cut(cyl((x, y, -12), 1.53, 4)),
             )
+            add("Nylon collar", "blue", ring((x, y, -12.5), 2.7, 1.51, 1))
 
 
 def battery():
     select("14 Battery")
-    box("Anti-slip", "rubber", (PACK_X, 0, -1.5), (126, 40, 3), 4)
+    box("Anti-slip", "rubber", (PACK_X, 0, -2.5), (126, 40, 1), 4)
     box("LiPo 4S", "lithium", (PACK_X, 0, -3 - PACK[2] / 2), PACK, 3.1, True)
     for j in SIGNS:
         box("Label", "carbon", (PACK_X, 21.07 * j, -17.75), (119, 0.24, 22), 0.1)
@@ -875,20 +1102,20 @@ def battery():
         )
         box("Label flash", "yellow", (PACK_X + 48 * j, 21.24 * j, -17), (13, 0.16, 5))
         x = PACK_X + 35 * j
-        outer = block((x, 0, -17.25), (13, 47, 34.5), 1, True)
-        inner = block((x, 0, -15.8), (16, 43, 33.4))
+        outer = block((x, 0, -17.35), (13, 46, 34.5), 0.9, True)
+        inner = block((x, 0, -16.8), (16, 43, 31.5))
         add("Hook loop strap", "rubber", outer.cut(inner))
         box("Buckle", "gun", (x, -24, -12), (16, 3, 7), 0.9, True)
     select("15 Power")
     # Current and voltage sensed before the distribution board.
-    box("XT60", "yellow", (-96, -14, -5), (24, 16, 9), 1.8, True)
-    box("XT60 split", "orange", (-96, -14, -5), (1.5, 16.2, 9.2), 0.65, True)
+    box("XT60", "yellow", (-102, -14, -5), (24, 16, 9), 1.8, True)
+    box("XT60 split", "orange", (-102, -14, -5), (1.5, 16.2, 9.2), 0.65, True)
     box("Hall PM", "green", (-33, 0, 6), (34, 19, 8), 1.4)
     box("Shunt", "steel", (-35, 0, 11), (11, 10, 2), 0.4)
     for x, y, w, label in [
         (14, 1, 33, "5V   NANO"),
-        (44, 11, 23, "12V"),
-        (44, -12, 23, "5V"),
+        (41, 11, 22, "12V"),
+        (41, -12, 22, "5V"),
     ]:
         box("DC converter", "green", (x, y, 3), (w, 20, 2), 2)
         for s in SIGNS:
@@ -905,11 +1132,11 @@ def battery():
             mat,
             2,
             [
-                (-75, 6 * j, -17),
-                (-103, 6 * j, -17),
+                (-67, 6 * j, -15.6),
+                (-101, 6 * j, -15.6),
                 (-120, 7 * j - 9, -15),
                 (-122, 4 * j - 14, -5),
-                (-108, 4 * j - 14, -5),
+                (-114, 4 * j - 14, -5),
             ],
         )
         cable(
@@ -917,9 +1144,9 @@ def battery():
             mat,
             1.8,
             [
-                (-84, 4 * j - 14, -5),
-                (-82, 4 * j - 14, -5),
-                (-81, 4 * j - 24, -11),
+                (-90, 4 * j - 14, -5),
+                (-86.7, 4 * j - 14, -5),
+                (-87, 4 * j - 30, -10),
                 (-100, 4 * j - 30, -11),
                 (-100, 4 * j - 30, 14),
                 (-76, 4 * j - 23, 16),
@@ -939,7 +1166,7 @@ def battery():
                 (-78, 38 + 1.5 * j, 87),
                 (-87, 40 + 1.5 * j, 65),
                 (-89, 40 + 1.5 * j, 30),
-                (-73, 33 + 1.5 * j, 12),
+                (-71, 25 + 1.5 * j, 12),
                 (-24, 18 + 1.5 * j, 11),
                 (3 + 1.7 * j, 14 + 1.5 * j, 9),
                 (3 + 1.7 * j, 11 + 1.5 * j, 6),
@@ -987,22 +1214,33 @@ def battery():
             "ink" if i < 4 else "plus",
             0.56,
             [
-                (-76, 10 + i * 1.55, -13),
-                (-91 + i * 1.6, 10 + i * 1.55, -13),
-                (-91 + i * 1.6, 31 - i * 1.55, -13),
-                (-72, 31 - i * 1.55, -13),
+                (-67, 10 + i * 1.55, -16),
+                (-91 + i * 1.6, 10 + i * 1.55, -16),
+                (-91 + i * 1.6, 31 - i * 1.55, -16),
+                (-71, 31 - i * 1.55, -16),
             ],
         )
-    box("JST-XH cap", "ivory", (-67, 28, -13), (11, 12, 6), 0.6)
+    box("JST-XH cap", "ivory", (-65.5, 28, -16), (11, 12, 6), 0.6)
 
 
 def optical():
     select("17 Belly")
     for x in (-28, 28):
-        for y in (-31, 31):
-            add("Belly post", "anodized", hexagon(x, y, -43, 3.5, 43))
-            screw(x, y, -45, 2.6, (180, 0, 0))
-    box("Belly shelf", "carbon", (0, 0, -44), (68, 74, 2), 5)
+        for y in (-TUBE_Y, TUBE_Y):
+            saddle = block((x, y, -31.5), (11, 12, 23), 2).cut(
+                cyl((x - 6, y, -27), TUBE_R + 0.05, 12, (1, 0, 0)),
+                cyl((x, y, -44), 1.55, 10),
+                block((x, y, -21), (12, 3, 10)),
+            )
+            add("Payload clip", "anodized", saddle)
+            bolt(x, y, -45, 3, 8, True)
+    add(
+        "Belly shelf",
+        "carbon",
+        block((0, 0, -44), (68, 82, 2), 5).cut(
+            *[cyl((x, y, -46), 1.65, 4) for x in [-28, 28] for y in [-TUBE_Y, TUBE_Y]]
+        ),
+    )
     for x in [-24, 24]:
         box("Stripe", "orange", (x, 3, -45.08), (1.5, 40, 0.12))
     select("18 ANO V4")
@@ -1066,10 +1304,13 @@ def optical():
             (23, -16, -51),
             (39, -14, -49),
             (41, 0, -41),
-            (38, 39, -38),
-            (-32, 39, -35),
-            (-75, 36, -14),
-            (-90, 32, 5),
+            (41, 43, -47),
+            (22, 47, -46),
+            (-41, 47, -40),
+            (-60, 45, -38),
+            (-92, 45, -37),
+            (-96, 40, -10),
+            (-90, 34, 5),
             (-85, 9, 32),
             (-85, 9, 47),
         ],
@@ -1079,11 +1320,11 @@ def optical():
         "plus",
         1.04,
         [
-            (56, -16, 7),
-            (66, -24, 9),
-            (88, -25, 9),
-            (90, -31, -15),
-            (66, -33, -38),
+            (52, -16, 7),
+            (63, -27, 10),
+            (64, -38, 6),
+            (64, -43, -20),
+            (59, -43, -40),
             (40, -26, -52),
             (32, -11, -53),
             (5, -11, -53),
@@ -1105,8 +1346,51 @@ def build(mid):
     lidar(mid)
 
 
+def outlines(out):
+    # Keep the PCB drawings in the installed XY datum. The two rectangular
+    # layers on the battery cradle are shallow strap recesses, not cutouts.
+    for key, label, filename in [
+        ("20 Upper plate", "Upper deck", "Upper"),
+        ("21 Distribution board", "PDB", "PDB"),
+        ("23 Saddle plates", "G10 pack cradle", "Cradle"),
+        ("23 Saddle plates", "Keyed G10 strip", "Key"),
+        ("23 Saddle plates", "Lower bridge G10", "Bridge"),
+        ("01 Chassis", "G10 load spreader", "Spreader"),
+    ]:
+        obj = next(s for name, m, s in parts[key] if name == label)
+        faces = obj.faces().filter_by(Axis.Z).sort_by(Axis.Z)
+        profile = faces[-1 if filename in ("Key", "Spreader") else 0]
+        profile = profile.moved(Pos(0, 0, -profile.center().Z))
+        dxf = ExportDXF()
+        dxf.add_layer("PROFILE").add_shape(profile, layer="PROFILE")
+        if filename == "Cradle":
+            dxf.add_layer("RECESS_1.1_TOP", color=1)
+            for x in [-35, 35]:
+                dxf.add_shape(
+                    Wire.make_rect(14, 42, Plane((x, 0, 0))), layer="RECESS_1.1_TOP"
+                )
+        if filename == "Key":
+            dxf.add_layer("BOSS_1.75_UNDER", color=1)
+            dxf.add_shape(
+                faces[0].outer_wire().moved(Pos(0, 0, -faces[0].center().Z)),
+                layer="BOSS_1.75_UNDER",
+            )
+        if filename == "Spreader":
+            dxf.add_layer("CSK_6.1_UNDER", color=1)
+            for x, y in POSTS:
+                dxf.add_shape(
+                    Wire.make_circle(3.05, Plane((x, y, 0))), layer="CSK_6.1_UNDER"
+                )
+        dxf.write(out / (filename + ".dxf"))
+        if filename in ("PDB", "Upper"):
+            svg = ExportSVG(line_weight=0.22, line_color="#203448", fit_to_stroke=False)
+            svg.add_shape(profile)
+            svg.write(out / (filename + ".svg"))
+
+
 def export(out):
     out.mkdir(parents=True, exist_ok=True)
+    outlines(out)
     groups = []
     meshes = []
     for key, items in sorted(parts.items()):
@@ -1126,6 +1410,10 @@ def export(out):
     root = Compound(children=groups, label="ASPIRE F450")
     print("CAD", root.bounding_box(), len(root.solids()), "solids", flush=True)
     export_step(root, out / "ASPIRE-F450.step")
+    mounts = [g for g in groups if g.label[:2] in {"13", "20", "21", "23", "24"}]
+    export_step(
+        Compound(children=mounts, label="F450 mounting study"), out / "F450-mounts.step"
+    )
 
 
 if __name__ == "__main__":

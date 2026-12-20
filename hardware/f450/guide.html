@@ -36,17 +36,17 @@ svg{font:14px "PingFang SC",sans-serif}
 code{font-size:12px;color:#0c566d}
 </style>
 <article>
-<header><b>ASPIRE　/　F450</b><span>ASSEMBLY REVIEW　　 2026.12.20</span></header>
+<header><b>ASPIRE　/　F450</b><span>ASSEMBLY REVIEW　　 REV 02</span></header>
 <h1>F450 室内搜索无人机</h1>
 <p class="lead">四旋翼装配与接线　·　机顶 360° 激光雷达　/　前向 RGB-D　/　下视光流与测距</p>
 <img src="01-Assembly.png">
-<div class="stats"><div><b>450 mm</b>电机对角轴距</div><div><b>240 mm</b>9450 桨盘直径</div><div><b>12 mm</b>桨尖至护弧内壁</div><div><b>120 mm</b>测距头离地</div></div>
+<div class="stats"><div><b>450 mm</b>电机对角轴距</div><div><b>240 mm</b>9450 桨盘直径</div><div><b>12 mm</b>桨尖至护弧内壁</div><div><b>131 mm</b>测距头离地</div></div>
 <h3>装配基准</h3>
-<p>以照片中机臂、双层中心板和减振飞控为基础，选红臂方向为机头。电池在机腹纵置，沿纵轴可调。雷达和 Jetson 共用刚性支柱，飞控单独减振。下视光流镜头靠近机体中心。</p>
-<div class="alert"><em>动力系统需重新核定</em>　按第 6 页的零件预算，满配约 2.13 kg，超过原版 F450 的 1.60 kg 推荐起飞重量上限。模型供空间、装配和线束复核，暂不具备试飞放行依据。</div>
+<p>以照片中机臂、双层中心板和减振飞控为基础，选红臂方向为机头。电池沿机腹纵置，两道弓架之间留出托板空间。雷达和 Jetson 共用刚性支柱，飞控单独减振。下视光流镜头靠近机体中心。</p>
+<div class="alert"><em>动力系统需重新核定</em>　按第 6 页的零件预算，满配约 2.25 kg，超过原版 F450 的 1.60 kg 推荐起飞重量上限。模型供空间、装配和线束复核，暂不具备试飞放行依据。</div>
 <h3>查看文件</h3>
-<p>用浏览器打开 <b>F450.html</b> 可旋转、分层、单看部件。机械复核请用 STEP，细节标识和材质见 Blender 与 GLB。照片没有标尺，未确认的孔位、接头和外壳不能直接用于加工。</p>
-<footer>ASPIRE SEARCH LAB　 /　 REV 01<b>01　 /　 06</b></footer>
+<p>用浏览器打开 <b>F450.html</b> 可旋转、分层、单看部件。机械复核请用 STEP，细节标识和材质见 Blender 与 GLB。新板形、装配剖面和 1∶1 核对纸样见第 7–10 页。</p>
+<footer>ASPIRE SEARCH LAB　 /　 REV 02<b>01　 /　 10</b></footer>
 </article>
 
 <article>
@@ -64,25 +64,25 @@ code{font-size:12px;color:#0c566d}
 <tr><td>M4</td><td>后右</td><td>顺时针</td></tr></table>
 <p class="small">以 <a href="https://ardupilot.org/copter/docs/connect-escs-and-motors.html">ArduCopter 标准 X 型</a> 为例。实机按固件输出映射逐个拆桨点动，核对电机位置、旋向和桨毂锁紧方向。</p>
 <h3>姿态与重心</h3>
-<p>机臂与机头成 45°。电池中心先置于 X = −8，装齐线束后按实测重心前后调整。</p>
+<p>机臂与机头成 45°。电池中心置于 X = 0。两端距弓架各仅 3 mm，重心偏移时优先调整其他载荷。</p>
 </div></div>
 <h3>关键安装尺寸</h3>
 <table><tr><th>对象</th><th>设计值</th><th>依据与复核项</th></tr>
-<tr><td>含桨保整机</td><td>590.2 × 590.2 × 363.1</td><td>由导出 STEP 外包尺寸复算，不含线缆摆动。</td></tr>
+<tr><td>含桨保整机</td><td>590.2 × 590.2 × 374.1</td><td>由导出 STEP 外包尺寸复算，不含线缆摆动。</td></tr>
 <tr><td>电机中心</td><td>X、Y 各为 ±159.10</td><td>四电机相邻中心距 318.20，桨盘间净距约 78.20。</td></tr>
 <tr><td>电机座</td><td>Ø28 × 24，轴 Ø5</td><td>参考 2212 样本。两对安装孔跨距 16 和 19，核对实物轴头、螺距和螺钉伸入量。</td></tr>
 <tr><td>9450 与护弧</td><td>Ø240，螺距 127</td><td>护弧内半径 132，覆盖 214°，靠机身侧敞开。翼型为近似放样，不用于制桨。</td></tr>
-<tr><td>上下中心板</td><td>Z = 0–2、32–34</td><td>依照片重建的轮廓和走线槽。原装分电板开孔前需确认铜箔走向。</td></tr>
-<tr><td>滑橇</td><td>中心距 236，长约 270</td><td>触地面 Z ≈ −181。需复测脚架压缩后测距头的实际净空。</td></tr>
+<tr><td>上下中心板</td><td>Z = 0–2、32–34</td><td>上板 106 × 106，下板 180 × 118。利用原长槽装脚架，分电板不另钻孔。</td></tr>
+<tr><td>滑橇</td><td>330 × 265 × 190</td><td>含 2 mm 隔板，触地面 Z = −192。需复测脚架压缩后测距头的实际净空。</td></tr>
 </table>
 <div class="info">四个桨盘按整圈包络复核。半径 120、主叶片高度 Z ≈ 54.7–65.4。固定件、线束未进入所检查的桨叶扫掠带。实际装配还需考虑护弧变形、桨叶挠曲、插头长度和线束松弛。</div>
-<footer>MECHANICAL LAYOUT　 /　 MM<b>02　 /　 06</b></footer>
+<footer>MECHANICAL LAYOUT　 /　 MM<b>02　 /　 10</b></footer>
 </article>
 
 <article>
 <header><b>ASPIRE　/　F450</b><span>SENSOR STACK　　 03</span></header>
 <h2>传感器与分层安装</h2>
-<p class="lead">雷达上方无遮挡，机臂和电调位于相机两侧。电池可从机尾方向抽出，先断电并移开下视托板。</p>
+<p class="lead">换电时先断电。移开下视托板，退出后弓穿线和插头，松开两道绑带，从机腹向下取出电池。</p>
 <div class="split">
 <div style="flex:.95"><img src="06-Layers.png" class="panel" style="max-height:476px"><small>中心舱分解示意，已隐藏机臂、滑橇与线束。</small></div>
 <div>
@@ -93,14 +93,14 @@ code{font-size:12px;color:#0c566d}
 <h3>03　Pixhawk</h3>
 <p>参考 Pixhawk 1 外壳 81.5 × 50 × 15.5。飞控底部 Z = 46.5，箭头朝机头。线束留软弯，避免拉紧减振板。接收机装在后下层。</p>
 <h3>04　机腹</h3>
-<p>电池用防滑垫和两道绑带固定。下视托板独立悬挂，光流镜头中心约 (0, −1, −53)，测距头朝下、前端 Z = −61。</p>
+<p>电池用防滑垫和两道绑带固定。下视托板夹在两根短管下，光流镜头中心约 (0, −1, −53)，测距头朝下、前端 Z = −61。</p>
 </div></div>
 <div class="split" style="margin-top:17px">
 <div><img src="02-Tower.png" style="height:205px;background:#e6eaed;object-fit:cover;object-position:center bottom"><h3>D435i　前下视</h3>
 <p>机壳中心 (109, 0, −23)，下俯 15°。双目基线 50，后部 M3 孔距 45，拧入量最多 3。按 87° × 58° 深度视场采样未见遮挡，外参需实机标定。</p></div>
 <div><img class="panel" src="03-Belly.png" style="height:205px;object-fit:cover"><h3>匿名 V4　独立测距</h3>
 <p>光流板按照片估算 22 × 40，泡棉减振，USB 朝机体左侧。测距头按 TFmini-S 的 42 × 15 × 16 外形建模，实物需确认版本并完成方向校准。</p></div></div>
-<footer>SENSOR MOUNTS　 /　 MM<b>03　 /　 06</b></footer>
+<footer>SENSOR MOUNTS　 /　 MM<b>03　 /　 10</b></footer>
 </article>
 
 <article>
@@ -140,7 +140,7 @@ code{font-size:12px;color:#0c566d}
 </table>
 <div class="info"><b>电源选型</b>　4S 普通 LiPo 满充 16.8 V。图示稳压电流为设计目标。B01 走 J25 时装 J48 跳帽，电源插头 5.5 × 2.1 mm。雷达平均 6.5 W，低温峰值 14 W。按满载电流复核分电板、PM、插头与线径。动力回路与信号线分开走，缩短大电流回路。</div>
 <div class="alert"><em>光流接入尚需软件适配。</em>　匿名串口帧先送 Nano 解析，核实单位、方向、时间戳和测距有效性，再按目标固件支持的消息转发。当前交付不包含串口驱动和飞控融合验证。</div>
-<footer>WIRING SCHEME　 /　 CHECK PINOUT BEFORE POWER<b>04　 /　 06</b></footer>
+<footer>WIRING SCHEME　 /　 CHECK PINOUT BEFORE POWER<b>04　 /　 10</b></footer>
 </article>
 
 <article>
@@ -154,10 +154,10 @@ code{font-size:12px;color:#0c566d}
 <tr><td>深度相机</td><td>USB 3 从机尾沿左侧托板引到机头，托板边缘两处线夹限位。前端留出弯头插拔空间，避免线束甩进左前、左后桨盘。</td></tr>
 <tr><td>两个 USB 串口</td><td>短转接线接后部两块小模块。一块接飞控 TELEM2，另一块沿紫色线束接下视板 FC。禁止把未确认电平的串口直接接 Jetson GPIO。</td></tr>
 <tr><td>飞控与主电源</td><td>六芯电源模块线独立回到 POWER。四路电调信号和参考地沿各自机臂走线。电池平衡头单独绝缘固定，勿靠近旋翼或金属边缘。</td></tr>
-<tr><td>机腹传感器</td><td>下视模块沿支柱布线，预留拆卸长度。测距短线避开光流镜头。泡棉固定传感器，束带仅用于收线。</td></tr>
+<tr><td>机腹传感器</td><td>下视模块绕开横梁与夹座布线，预留拆卸长度。测距短线避开光流镜头。泡棉固定传感器，束带仅用于收线。</td></tr>
 </table>
 <div class="info">模型显示接头外形、布线路径和主要供电分支。多芯线使用一根外护套表示，连接器内部没有逐针建模。实物线序以双方丝印、针脚编号和导通测试为准，切勿按三维线色盲插。</div>
-<footer>REAR VIEW　 /　 CONNECTIONS<b>05　 /　 06</b></footer>
+<footer>REAR VIEW　 /　 CONNECTIONS<b>05　 /　 10</b></footer>
 </article>
 
 <article>
@@ -174,13 +174,116 @@ code{font-size:12px;color:#0c566d}
 <tr><td>Livox MID-360</td><td>1　/　265 g</td><td><a href="https://www.livoxtech.com/cn/mid-360/specs">产品规格</a>　·　<a href="https://www.livoxtech.com/mid-360/downloads">官方模型与手册</a>　安装图和接线见手册第 7–9 页。</td></tr>
 <tr><td>RealSense D435i</td><td>1　/　72 g</td><td>重量暂估。<a href="https://www.realsenseai.com/products/depth-camera-d435i/">产品规格</a>　·　<a href="https://www.realsenseai.com/wp-content/uploads/2026/03/RealSense-D400-Series-Datasheet-Mar-2026.pdf#page=139">机械图 10-9</a>　约 90 × 25 × 25。</td></tr>
 <tr><td>光流与测距</td><td>各 1　/　18 g</td><td>组合暂估。<a href="https://anotc.com/wiki/匿名产品资料/匿名光流v4.0">匿名 V4 安装与接线</a>　·　<a href="https://en.benewake.com/uploadfiles/2024/04/20240426140025367.pdf">北醒 TFmini-S</a></td></tr>
-<tr><td>散热板、脚架、支架</td><td>1 套　/　323 g</td><td>铝板按几何约 118 g，脚架、其余托架和立柱暂计 130 + 75 g。</td></tr>
+<tr><td>散热板、脚架、支架</td><td>1 套　/　443 g</td><td>铝板按几何约 118 g，脚架暂计 180 g，转接件、夹条与立柱暂计 145 g，均待称量。</td></tr>
 <tr><td>供电、接收机及线束</td><td>1 套　/　160 g</td><td>含 PM、稳压模块、串口适配器、接头和固定件，按短线束估算。</td></tr>
-<tr style="background:#f0f5f7"><td>预计起飞总重</td><td><b>约 2,128 g</b></td><td>水平悬停时平均每轴需约 532 gf，仅表示静力平衡点。</td></tr></table>
+<tr style="background:#f0f5f7"><td>预计起飞总重</td><td><b>约 2,248 g</b></td><td>水平悬停时平均每轴需约 562 gf，仅表示静力平衡点。</td></tr></table>
 <h3>上机前需确认的三件事</h3>
 <p><b>1　动力和承载。</b>　称量满配实机。2212 只表示定子尺寸，必须核实 KV、厂家允许的 4S 桨径与电调能力。若无厂商依据，先暂停该组合。确认匹配后在有防护的推力台测拉力、电流、温升和压降。满配超出机架推荐范围时应先减载或重新选型。</p>
 <p><b>2　装配与供电。</b>　复测原板孔位、雷达散热、相机螺纹深度、下视净空、重心和线束固定。断电核查极性、共地、回灌和短路，再拆桨逐路限流上电，检查负载变化时飞控与计算机是否复位。</p>
 <p><b>3　观测与标定。</b>　确认雷达坐标朝向、相机俯角、光流方向及测距单位。离地静止和手动平移检查数据，重新标定相机、雷达和机体间的实际外参。</p>
-<div class="info small">已复核 STEP 导入、模型尺寸、静态桨盘间隙和相机视场采样。线束为走向示意，内部电路、连接器配合和紧固件螺纹已简化。未进行结构强度、热、动力、通信或实飞验收。</div>
-<footer>ENGINEERING ESTIMATE　 /　 NOT FLIGHT RELEASE<b>06　 /　 06</b></footer>
+<div class="info small">已复核 STEP 导入、模型尺寸、静态桨盘间隙和相机视场采样。脚架及紧固件抽查了 255 对可能相交的实体，未检出超过 0.001 mm³ 的干涉。线束为走向示意，内部电路、连接器配合和紧固件螺纹已简化。未进行结构强度、热、动力、通信或实飞验收。</div>
+<footer>ENGINEERING ESTIMATE　 /　 NOT FLIGHT RELEASE<b>06　 /　 10</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>FRAME　 /　 07</span></header>
+<h2>上板、分电板与机臂</h2>
+<p class="lead">对照套件照片，左为上中心板，右为下分电板。底视图的机头朝右，红臂在前。</p>
+<div class="split">
+<div><img class="panel" src="08-Plates.png" style="height:267px"><small>01　上板外侧与下板底面，同一比例</small></div>
+<div><img class="panel" src="09-Underside.png" style="height:267px"><small>02　底面复核，隐藏桨保、脚架、电池与线束</small></div>
+</div>
+<h3>机架紧固件　/　单位 mm</h3>
+<table><tr><th>位置</th><th>本版选用</th><th>装配方法与长度依据</th></tr>
+<tr><td>上板到机臂</td><td>M2.5 × 8　共 16</td><td>由上向下穿 2 厚 G10 载荷转接板及 2 厚上板，旋入铜嵌件约 4。每臂孔组 16 × 23。</td></tr>
+<tr><td>下板到机臂</td><td>M2.5 × 6　共 8</td><td>从下往上穿 2 厚分电板，旋入约 4。每臂两孔跨距 22，单独承接机臂，脚架不共用这些螺丝。</td></tr>
+<tr><td>四角立柱</td><td>M3 沉头 × 8　共 4</td><td>从 G10 转接板下侧沉孔装入，高 37 的内牙柱承托计算托板。沉头须齐平，避开机臂。上柱高 44，以 M3 × 14 双头螺柱连接，顶部用四颗 M3 × 8。</td></tr>
+<tr><td>桨保与电机座</td><td>M3 × 10　共 16</td><td>模型按垫片 1、桨保座 3、机臂端板 3 计算，旋入 3。须按实物允许牙深重选，严禁顶到绕组。</td></tr>
+<tr><td>相机与下视架</td><td>M3 × 6 / M3 × 8</td><td>两颗 ×6 穿托板前伸段入相机支架。四颗 ×8 从下视托板向上入短管夹。相机后壳孔另按厂家限深配螺丝。</td></tr>
+</table>
+<h3>原版规格和本版改动</h3>
+<p><a href="https://dl.djicdn.com/downloads/flamewheel/cn/F450_User_Manual_v2.2_cn.pdf">DJI F450 手册，第 4、7 页</a> 列出机架螺丝 M2.5 × 6 共 24 颗，电机螺丝 M3 × 8 共 16 颗。本版上板多一层转接板，电机端另有桨保座，故按叠厚加长。去掉转接板时重新核算长度。</p>
+<div class="info small"><a href="https://www.electronicscomp.com/image/catalog/F450-PCB.pdf">兼容板图纸</a> 与 <a href="https://www.electronicscomp.com/image/catalog/F450-F550-Arm.pdf">机臂图纸</a> 给出外形、孔组跨距和 M2.5 嵌件，标有 5% 尺寸变动提示。板通孔按 Ø3.2，板厚、孔组到中心距离、镂空轮廓按照片拟合。用原配螺丝和卡尺检查螺纹与可用深度，禁止用螺丝强拉错孔。</div>
+<footer>FRAME FASTENERS　 /　 NOMINAL DIMENSIONS<b>07　 /　 10</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>LANDING GEAR　 /　 08</span></header>
+<h2>双弓脚架的四点定位</h2>
+<p class="lead">沿机头方向布置两根滑橇。每道弓架用两颗螺丝，分别穿过下板的左右长槽。</p>
+<div class="split">
+<div><img class="panel" src="12-Gear.png" style="height:240px"><small>01　按尺寸图重建的滑橇、泡棉和双弓架</small></div>
+<div><img class="panel" src="10-Mount.png" style="height:240px"><small>02　分电板、G10 托板与脚架装配</small></div></div>
+<div class="stats"><div><b>330 mm</b>滑橇全长</div><div><b>265 mm</b>含泡棉外宽</div><div><b>190 mm</b>顶面至触地面</div><div><b>154 × 36</b>拟定孔组跨距 / mm</div></div>
+<h3>三项来自照片，其余为设计假设</h3>
+<table><tr><th>部位</th><th>模型值 / mm</th><th>对照实物的检查方法</th></tr>
+<tr><td>外包与地面</td><td>330 × 265 × 190</td><td>图中三个尺寸按最大外包理解。按泡棉 Ø18 推算滑橇中心距 247。若 265 指的是管中心距，外宽要同步修正。</td></tr>
+<tr><td>下板前后纵槽</td><td>30 × 4.2，跨距 36</td><td>槽中心在 X = ±70、Y = ±18。测每条槽的长、宽、中心距及边缘铜箔，确认压条落在平整绝缘区。</td></tr>
+<tr><td>两道横梁</td><td>X = ±77</td><td>顶部按宽 12、壁厚 4、两段横向贯通槽 22 × 4.4 建模。量两弓间距、槽间桥位和侧窗净高，中心线必须能相交。</td></tr>
+<tr><td>上方两根短管</td><td>Ø8，中心距 68</td><td>仅挂下视托板。实测管径再配夹座，检查能否锁紧防转，避开电池插头与相机 USB 弯头。</td></tr>
+<tr><td>电池通道</td><td>142，电池长 136</td><td>尾线从后弓中窗穿出。下压条内侧留高 12，两个锁母之间约宽 30。确认实际插头可通过，勿挤压电芯或强折引线。</td></tr>
+</table>
+<div class="alert"><em>先检查横梁。</em>　照片没有给出顶槽剖面。若为盲槽、非承力开口、螺母无法从侧窗送入或不可移动的两弓间距不合，暂停采用穿槽方案。保留分电板原孔，按实物改转接件。</div>
+<footer>LANDING SKID　 /　 CHECK BEFORE FITTING<b>08　 /　 10</b></footer>
+</article>
+
+<article>
+<header><b>ASPIRE　/　F450</b><span>CLAMP DETAIL　 /　 09</span></header>
+<h2>M3 穿槽连接与装配顺序</h2>
+<p class="lead">四处结构相同。上压条的凸台嵌入纵槽限位，下压条跨在横槽下方分散压力。</p>
+<div class="split">
+<div><img class="panel" src="11-Clamp.png" style="height:242px"><small>01　前弓压条与相机托板前伸段</small></div>
+<div><img class="panel" src="13-Exploded.png" style="height:242px"><small>02　分解图，下压条与锁母从侧窗送入</small></div></div>
+<h3>单点轴向剖面　/　示意，单位 mm</h3>
+<svg viewBox="0 0 690 258" class="panel" style="width:100%;height:255px;display:block">
+<g transform="translate(16 0)">
+<rect x="118" y="20" width="56" height="19" rx="6" fill="#687a8f"/>
+<path d="M136 20v8h20v-8" fill="#263548"/>
+<rect x="131" y="39" width="30" height="180" fill="#8497a7"/>
+<path d="M111 39h19v5h-19z M162 39h19v5h-19z M111 164h19v5h-19z M162 164h19v5h-19z" fill="#d68826"/>
+<path d="M65 44H130V81.5H127V64H65Z M162 44H227V64H165V81.5H162Z" fill="#197776"/>
+<path d="M34 64H125V84H34Z M167 64H258V84H167Z" fill="#293d52"/>
+<path d="M27 84H130V104H27Z M162 84H265V104H162Z" fill="#5aa79e"/>
+<path d="M86 104H124V144H86Z M168 104H206V144H168Z" fill="#465164"/>
+<path d="M88.5 144H130V164H88.5Z M162 144H203.5V164H162Z" fill="#197776"/>
+<path d="M118 169H130V199H118Z M162 169H174V199H162Z" fill="#657489"/>
+<path d="M120 199h10v10h-10z M162 199h10v10h-10z" fill="#275e96"/>
+<path d="M35 39H11V169H35 M11 104H3" fill="none" stroke="#bf412d"/>
+<text x="3" y="188" fill="#bf412d">13</text>
+<g stroke="#8192a2" fill="none"><path d="M175 28H296 M183 42L248 42 276 50H296 M227 55L258 55 281 70H296 M258 74L282 90H296 M265 94L282 110H296 M206 124L282 130H296 M204 154H296 M181 167L262 167 281 176H296 M174 186L282 198H296 M161 214L281 220H296"/></g>
+<g transform="translate(307 0)" fill="#213448" font-size="13">
+<text y="32">M3 × 18 内六角圆头，4 颗</text><text y="54">上平垫 0.5，外径 7</text>
+<text y="74">G10 定位压条 2，凸台高 1.75</text>
+<text y="94">分电板 2，原纵槽内留绝缘间隙</text><text y="114">G10 电池托板 2，通孔 Ø3.3</text>
+<text y="134">弓架顶部 4，横向槽口</text><text y="158">G10 下压条 2，两孔跨距 36</text>
+<text y="180">下平垫 0.5，平垫合计 8 片</text><text y="202">M3 尼龙防松螺母高 4，共 4 颗</text>
+<text y="224" fill="#bf412d">露丝 1，约 2 个标准螺距</text></g></g>
+</svg>
+<div class="info"><b>选长校核</b>　两片平垫合计 1，上压条、分电板、托板和下压条合计 8，横梁壁厚 4，夹层共 13。18 − 13 − 4 = 1。按实测叠厚与实际锁母高度重选，确认螺纹完整穿过尼龙圈且末端不刮线。</div>
+<h3>断电拆桨后试装</h3>
+<p><b>1</b>　先穿电池绑带，后弓窗口留给主线，备好 5.5 mm 薄开口扳手。将四条 34 × 10 上压条的 29.6 × 3.8 凸台嵌入原槽，托板前伸段朝机头。金属件避开裸铜，定位凸台不得顶住下方托板。</p>
+<p><b>2</b>　从上方放入螺丝和平垫。将两条 52 × 11.5 下压条送入弓架侧窗，装下垫片与锁母。预留扳手入口，交叉逐步收紧，避免压弯分电板或压裂塑料。</p>
+<p><b>3</b>　检查四脚共面、横纵向防滑和电池拆装。测正负极与各金属件的绝缘，在台架静载后检查压痕、裂纹、松动和位移。未校核落地冲击强度。</p>
+<footer>SECTION　 /　 FOUR IDENTICAL JOINTS<b>09　 /　 10</b></footer>
+</article>
+
+<article style="padding-top:8mm">
+<header style="margin-bottom:3mm"><b>ASPIRE　/　F450</b><span>FIT CHECK　 /　 1 : 1　 /　 A4</span></header>
+<div style="height:118mm;width:180mm;position:relative;margin:auto">
+<img src="PDB.svg" style="height:118mm;width:180mm;overflow:visible">
+<svg viewBox="-90 -59 180 118" style="position:absolute;inset:0;width:180mm;height:118mm" fill="none" stroke="#cd3526" stroke-width=".22">
+<path d="M-77 -35V35M77 -35V35M-87 -18H87M-87 18H87" stroke-dasharray="2 1"/>
+<circle cx="-77" cy="-18" r="1.65"/><circle cx="-77" cy="18" r="1.65"/><circle cx="77" cy="-18" r="1.65"/><circle cx="77" cy="18" r="1.65"/>
+<path d="M-77 -34H77 M-77 -34l3 -1v2Z M77 -34l-3 -1v2Z M81 -18V18 M81 -18l-1 3h2Z M81 18l-1 -3h2Z"/>
+<g fill="#cd3526" stroke="none" font-size="3.6" text-anchor="middle"><text x="0" y="-35.2">154</text><text transform="translate(85,0) rotate(-90)">36</text><text x="66" y="-23">+X →</text></g>
+</svg></div>
+<div style="display:flex;gap:8mm;align-items:center;margin:2mm auto 1mm">
+<img src="Upper.svg" style="height:106mm;width:106mm">
+<div><h3>实物叠合纸样</h3><p class="small">按 A4 实际大小打印，关闭适应页面。用尺量下方 50 mm 标线，确认无缩放再比对。</p>
+<p class="small"><b>上图　下分电板</b><br>180 × 118，机头朝右。红圈为脚架螺丝中心，X = ±77，Y = ±18。先叠原板查槽，再将两道弓架顶面贴合红圈。</p>
+<p class="small"><b>左图　上中心板</b><br>106 × 106，校验四组机臂孔。两板均从上往下看。</p>
+<svg viewBox="0 0 55 10" style="display:block;width:55mm;height:10mm"><path d="M2 2V8M2 5H52M52 2V8M27 3V7" stroke="#223244" stroke-width=".3"/><text fill="#223244" x="27" y="3" text-anchor="middle" style="font-size:3px">50 mm</text></svg>
+</div></div>
+<div class="alert small" style="margin-top:3mm;padding:8px 12px">照片拟合纸样仅供核对，不可直接作为钻模。实际孔距或槽位不符时修改转接件，保留分电板原有铜箔与绝缘间距。</div>
+<footer>CHECK SCALE　 /　 DO NOT DRILL FROM TEMPLATE<b>10　 /　 10</b></footer>
 </article></html>

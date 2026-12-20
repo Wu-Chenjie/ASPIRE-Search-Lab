@@ -6,7 +6,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const el=id=>document.getElementById(id);
 const stage=el('stage');
 const entries=[
-  ['机架与层板',[1,2,7], '电机对角距 450 mm。前红后白，正 X 指向 D435i。雷达和机载电脑的载荷经四根支柱传到上板。'],
+  ['载荷支柱与层板',[1,7], '电机对角距 450 mm。前红后白，正 X 指向 D435i。雷达和机载电脑的载荷经四根支柱传到上板。'],
   ['2212 电机与电调',[3,4], '四路电调沿臂固定。图示按 ArduCopter Quad X 编号，俯视右前、左后逆时针，左前、右后顺时针。'],
   ['9450 双叶桨',[5], '240 mm 桨径，127 mm 名义螺距。翼型与扭角为工程近似，禁止按此模型制造飞行桨。'],
   ['弧形桨保',[6], '每个防护弧覆盖 214°，内半径 132 mm。桨尖静态径向余量 12 mm，内侧开口。'],
@@ -14,22 +14,32 @@ const entries=[
   ['Pixhawk 与接收机',[9,10], '飞控独立减振，箭头朝前。POWER 接电源模块，TELEM2 经 3.3 V 串口适配器到 Jetson，接收机接 RC IN。'],
   ['Jetson Nano B01',[11], 'I/O 朝后。J48 跳接，J25 接独立 5 V 电源。USB 分别接深度相机和两个串口适配器。'],
   ['RealSense D435i',[12], '前置下俯 15°，后侧 M3 孔距 45 mm。USB 3 数据线固定在计算托板左缘。'],
-  ['高脚架',[13], '双碳管滑橇，横向中心距 236 mm。泡棉触地面距主分电板约 181 mm。'],
+  ['高脚架',[13], '按实物图的 330 × 265 × 190 mm 外形。顶面由 2 mm G10 托板隔开，泡棉触地面 Z = −192 mm。横梁槽和短管尺寸待量。'],
   ['4S 电池与供电',[14,15], '按 136 × 42 × 29.5 mm 电池占位。电流模块在分电前，机载电脑、雷达及光流分别稳压。'],
   ['线束与适配器',[16], '蓝色网线接 RJ45，黑粗线接 USB 3，紫色下行线接光流 FC，橙色短线连接 ALT 与测距头。'],
-  ['下视光流与测距',[17,18,19], '匿名 V4 采用泡棉安装，镜头向下。TFmini-S 独立接 ALT，FC 经电平匹配的串口适配器送 Jetson。']
+  ['下视光流与测距',[17,18,19], '匿名 V4 采用泡棉安装，镜头向下。TFmini-S 独立接 ALT，FC 经电平匹配的串口适配器送 Jetson。'],
+  ['上中心板',[20], '106 × 106 mm，中心开孔与四组走线槽。每臂四孔，顶部另加 2 mm 载荷转接板。'],
+  ['下分电板',[21], '180 × 118 mm，机臂下侧各两孔。红臂向前。前后长槽供脚架固定，孔槽位置需用实物复核。'],
+  ['机臂紧固件',[22], '每臂上方 M2.5×8 四颗穿转接板和上板，下方 M2.5×6 两颗。名义旋入 4 mm，检查嵌件深度。'],
+  ['脚架压条与电池托板',[23], '每道弓架配两条带定位凸台的 G10 上压条和一条下压条。托板前伸兼作相机座，绑带从两条浅槽绕过。'],
+  ['脚架紧固件',[24], '四颗 M3×18 自上向下安装。按夹层 13 mm、锁母 4 mm 预留 1 mm 露丝。分解图将下压条与螺母向外移出，实装从弓架侧窗送入。请复核槽是否贯通及夹层实厚。'],
+  ['红白机臂',[2], '前红后白，电机对角距 450 mm。根部铜嵌件与双板对齐。']
 ];
 const preset=[
  ['整机',[1.42,.61,.67],[0,.01,0],.82,.56],
  ['俯视',[0,1,.00001],[0,0,0],.68,.68],
  ['机腹',[.37,-1,.32],[0,-.048,0],.31,.25],
  ['接线',[-1,.34,-.45],[-.026,.054,0],.40,.32],
- ['分层',[1.3,.74,.73],[0,.067,0],.81,.83]
+ ['分层',[1.3,.74,.73],[0,.067,0],.81,.83],
+ ['双板',[0,1,.000001],[0,0,0],.33,.18],
+ ['底面',[0,-1,.000001],[0,0,0],.395,.395],
+ ['脚架',[.95,.68,1.35],[0,-.082,0],.47,.37],
+ ['螺丝分解',[.73,.46,1.02],[.085,-.021,0],.205,.205]
 ];
 let scene,controls,camera,renderer,groups,mode=0,focus=false;
 const home=el('copy').textContent;
 const gap=el('gap');
-const shift={3:-.027,4:.035,5:.102,6:.002,7:.176,8:.224,9:.012,10:0,11:.095,12:-.024,13:-.13,14:-.091,15:0,17:-.159,18:-.186,19:-.186};
+const shift={3:-.027,4:.035,5:.102,6:.002,7:.176,8:.224,9:.012,10:0,11:.095,12:-.024,13:-.13,14:-.091,15:0,17:-.159,18:-.186,19:-.186,23:-.045,24:-.045};
 function draw(){renderer.render(scene,camera)}
 function resize(){
   const w=stage.clientWidth,h=stage.clientHeight;
@@ -48,6 +58,21 @@ function apply(){
     g.visible=row.checked && !(id===16 && factor);
     g.position.y=(shift[id]||0)*factor;
     g.position.x=id===12 ? .061*factor : 0;
+    if(mode===5){
+      g.position.x = id===20 ? -.103 : id===21 ? .053 : 0;
+    }
+    if(mode===8 && id===13)g.position.y=-.026;
+    if(id===23 || id===24){
+      for (const o of g.children){
+        const y=o.userData.y ??= o.position.y;
+        const dz=id===23 ? (o.name.startsWith('Keyed')?.013:o.name.startsWith('Lower')?-.04:-.013)
+          : o.name.startsWith('M3x')?.039 : y>0?.025 : o.name.includes('washer')?-.05:-.059;
+        const x=o.userData.x ??= o.position.x;
+        const outward=o.name.startsWith('Lower') || (id===24 && y<0 && !o.name.startsWith('M3x'));
+        o.position.x=x+(mode===8 && outward ? Math.sign(x)*.032 : 0);
+        o.position.y=y+(mode===8?dz:0);
+      }
+    }
     if(id===1){
       const tray=g.children.find(o=>o.name.startsWith('Compute'));
       tray.position.y=.074+.062*factor;
@@ -63,14 +88,16 @@ function describe(i){
 function choose(i){
   mode=i; focus=false;
   document.querySelectorAll('nav button').forEach((b,k)=>b.classList.toggle('on',k===i));
-  entries.forEach(e=>e[3].checked=true);
+  const visible={5:[20,21],6:[2,3,4,20,21,22],7:[13,21,23,24],8:[13,21,23,24]}[i];
+  entries.forEach(e=>e[3].checked=!visible || e[1].some(id=>visible.includes(id)));
   gap.value=i===4?100:0;
   const [,eye,at]=preset[i];
   controls.target.fromArray(at);
   camera.position.fromArray(eye).add(controls.target);camera.zoom=1;
-  controls.update();resize();apply();describe(i===2?11:i===3?10:-1);
+  controls.update();resize();apply();describe(({2:11,3:10,5:12,6:13,7:8,8:16})[i]??-1);
 }
 function isolate(i){
+  mode=0; resize();
   gap.value=0;
   entries.forEach((e,k)=>e[3].checked=k===i);
   apply();describe(i);

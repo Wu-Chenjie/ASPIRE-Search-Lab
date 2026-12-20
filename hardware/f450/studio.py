@@ -159,7 +159,7 @@ softbox("Strip", (-0.46, 0.44, 0.6), 28, 0.12, 0.63)
 softbox("Fill", (0.58, 0.4, 0.32), 6, 0.33, 0.48)
 softbox("Rim", (-0.55, -0.34, 0.18), 9, 0.12, 0.55)
 softbox("Bounce", (0.32, -0.15, -0.6), 3, 0.55, 0.55)
-bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.18105))
+bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.19205))
 ground = bpy.context.object
 ground.name = "Backdrop"
 ground.data.materials.append(material("Backdrop", "cdd4dd", 0, 0.86))
@@ -218,11 +218,69 @@ if "render" in sys.argv or "preview" in sys.argv:
     render("04-Plan")
     view((1.3, -0.95, 1.13), (0, 0, 0.03), 0.84, 2220, 1780)
     render("05-Overview")
+
+    def show(ids):
+        for name, (coll, pivot) in groups.items():
+            coll.hide_render = int(name[:2]) not in ids
+            pivot.location = (0, 0, 0)
+            pivot.rotation_euler = (0, 0, 0)
+
+    show({20, 21})
+    for name, (_, pivot) in groups.items():
+        if name.startswith("20"):
+            pivot.location.x = -0.070
+        if name.startswith("21"):
+            pivot.rotation_euler = (radians(180), 0, radians(90))
+            pivot.location.x = 0.066
+    view((0, -0.00001, 1.4), (0, 0, 0), 0.273, 1840, 1320)
+    render("08-Plates")
+    show({2, 3, 4, 20, 21, 22})
+    view((0, 0, -1), (0, 0, 0), 0.374, 2048, 2048)
+    camobj.rotation_euler = (radians(180), 0, 0)
+    render("09-Underside")
+    show({13, 21, 23, 24})
+    view((0.95, -1.35, 0.67), (0, 0, -0.081), 0.53, 2020, 1460)
+    render("10-Mount")
+    view((0.48, -0.77, 0.58), (0.07, 0, -0.007), 0.137, 1760, 1220)
+    render("11-Clamp")
+    # Separate the fasteners from the plate stack to show the insertion order.
+    for name, (coll, pivot) in groups.items():
+        code = int(name[:2])
+        if code == 13:
+            pivot.location.z = -0.026
+        if code == 23:
+            for obj in pivot.children:
+                if obj.name.startswith("Lower"):
+                    obj.location.x += 0.032 if obj.location.x > 0 else -0.032
+                obj.location.z += (
+                    0.013
+                    if obj.name.startswith("Keyed")
+                    else -0.04
+                    if obj.name.startswith("Lower")
+                    else -0.013
+                )
+        if code == 24:
+            for obj in pivot.children:
+                if obj.location.z < 0 and not obj.name.startswith("M3x"):
+                    obj.location.x += 0.032 if obj.location.x > 0 else -0.032
+                obj.location.z += (
+                    (0.039 if obj.name.startswith("M3x") else 0.025)
+                    if obj.location.z > 0 or obj.name.startswith("M3x")
+                    else (-0.05 if "washer" in obj.name else -0.059)
+                )
+    view((0.73, -1.02, 0.46), (0.085, 0, -0.021), 0.192, 1780, 1600)
+    render("13-Exploded")
+    for name, (coll, pivot) in groups.items():
+        if int(name[:2]) in (23, 24):
+            for obj in pivot.children:
+                obj.hide_render = True
+    show({13})
+    view((1.2, -0.98, 0.87), (0, 0, -0.091), 0.545, 1920, 1490)
+    render("12-Gear")
+    show({1, 7, 8, 9, 10, 11, 12, 14, 15, 17, 18, 19, 20, 21, 22})
     bpy.data.objects["Compute tray"].location.z += 0.076
     for name, (coll, pivot) in groups.items():
         code = int(name[:2])
-        if code in (16, 13, 5, 6, 4, 3, 2):
-            coll.hide_render = True
         shift = {
             7: 205,
             8: 253,
