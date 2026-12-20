@@ -6,7 +6,7 @@ import pytest
 
 @pytest.fixture
 def assets(tmp_path,monkeypatch):
-    import tools.flight.gazebo_guard as g
+    import tools.flight.runtime.gazebo_guard as g
     monkeypatch.setattr(g.sys,'platform','linux')
     plugin=tmp_path/'sensors.so';plugin.write_bytes(b'locked native plugin')
     monkeypatch.setattr(g,'PLUGIN',plugin)
@@ -19,7 +19,7 @@ def assets(tmp_path,monkeypatch):
     return g,binary,manifest,meta,scene
 
 def test_no_requested_guard_keeps_historical_environment(tmp_path):
-    from tools.flight.gazebo_guard import configuration
+    from tools.flight.runtime.gazebo_guard import configuration
     assert configuration(tmp_path/'absent.sdf',environ={})==({},None)
 
 def test_verified_guard_applies_to_child_without_mutating_parent(assets):
@@ -47,7 +47,7 @@ def test_unvalidated_world_sensor_scope_cannot_launch(assets,xml):
         g.configuration(scene,{'RACER_GZ_SHUTDOWN_GUARD':str(binary)})
 
 def test_native_mapping_verifies_both_actual_files(tmp_path):
-    from tools.flight.gazebo_guard import verify_loaded
+    from tools.flight.runtime.gazebo_guard import verify_loaded
     p=tmp_path/'55';p.mkdir();(p/'cmdline').write_bytes(b'gz sim -r scene.sdf')
     (p/'maps').write_text('100-200 r-xp 0 00:01 1 /tmp/guard.so\n200-300 r-xp 0 00:01 2 /native/sensors.so\n')
     r=dict(binary_path='/tmp/guard.so',sensors_plugin_path='/native/sensors.so')
@@ -56,7 +56,7 @@ def test_native_mapping_verifies_both_actual_files(tmp_path):
 
 @pytest.mark.parametrize('paths',['/tmp/guard.so.bad\n/native/sensors.so','/tmp/guard.so (deleted)\n/native/sensors.so','/tmp/guard.so\n/native/wrong.so'])
 def test_missing_deleted_or_prefix_only_map_fails_closed(tmp_path,paths):
-    from tools.flight.gazebo_guard import verify_loaded
+    from tools.flight.runtime.gazebo_guard import verify_loaded
     p=tmp_path/'55';p.mkdir();(p/'cmdline').write_bytes(b'gz sim -r scene.sdf');(p/'maps').write_text(''.join('100-200 r-xp 0 00:01 1 '+s+'\n' for s in paths.splitlines()))
     with pytest.raises(RuntimeError,match='load not verified'):
         verify_loaded(NS(pid=55,poll=lambda:None),dict(binary_path='/tmp/guard.so',sensors_plugin_path='/native/sensors.so'),timeout=0,proc_root=tmp_path)

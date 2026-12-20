@@ -2,9 +2,6 @@
 
 PERSON_MASKS = "/search/person_masks"
 BEARING_EVIDENCE = "/search/bearing_evidence"
-REVIEW_GOAL = "/search/review_goal"
-REVIEW_CANCEL = "/search/review_cancel"
-REVIEW_STATUS = "/search/review_status"
 
 
 def camera_topic(drone, stream, channel):

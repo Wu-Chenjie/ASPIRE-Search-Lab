@@ -16,7 +16,7 @@ def test_real_cpp_review_lifecycle_and_cancel_protocol(tmp_path):
         pytest.skip('C++ compiler unavailable')
     binary = tmp_path/'review-continuation-policy'
     subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-I', str(ROOT/'tools/flight'), str(ROOT/'tests/review_continuation_test.cpp'),
+                    '-I', str(ROOT/'tools/flight/overlays'), str(ROOT/'tests/review_continuation_test.cpp'),
                     '-o', str(binary)], check=True, capture_output=True, text=True)
     result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
     assert 'same_request_three_segments=1 budgets_no_reset=1 fresh_matching_done=1 exact_integer_identity=1 deferred_cancel=1' in result.stdout
@@ -44,10 +44,9 @@ def test_default_disabled_and_bounded_runtime_parameters(tmp_path):
     assert p['sdf_map.obstacles_inflation']>=.6 and p['fsm.authorized_execution']
 
 
-@pytest.mark.parametrize('fixture',[False,True])
-def test_overlay_build_preserves_planner_and_execution_authorization(tmp_path,fixture):
+def test_overlay_build_preserves_planner_and_execution_authorization(tmp_path):
     build = tmp_path/'generated'
-    flags=['--execution-safety','--consistent-inflation']+(['--flight-fixture'] if fixture else [])
+    flags=['--execution-safety','--consistent-inflation']
     subprocess.run([sys.executable,str(ROOT/'tools/search/build_native.py'),str(build),*flags],
                    check=True,capture_output=True,text=True)
     core = build/'src/racer_core'
@@ -65,7 +64,7 @@ def test_overlay_build_preserves_planner_and_execution_authorization(tmp_path,fi
     assert 'proposed_duration_exceeds_remaining_budget' in s
     assert 'task_review_continuation_probe' in (core/'CMakeLists.txt').read_text()
     assert json.loads((build/'task-overlay.json').read_text())['execution_safety']
-    from tools.flight.review_continuation_overlay import apply
+    from tools.flight.overlays.review_continuation_overlay import apply
     import inspect
     source=inspect.getsource(apply)
     assert 'src/exploration_manager/fast_exploration_fsm.cpp' in source

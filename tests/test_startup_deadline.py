@@ -3,7 +3,7 @@ import sys,os,subprocess,signal
 from pathlib import Path
 import pytest
 from tools.flight.run import scene_real_time_factor
-from tools.flight.run_safety import StartupDeadline
+from tools.flight.runtime.run_safety import StartupDeadline
 
 def test_missing_or_stale_odometry_stops_before_long_wall_watchdog():
  w=StartupDeadline()

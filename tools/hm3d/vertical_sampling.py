@@ -1,5 +1,5 @@
 """Opt-in native RACER viewpoint altitude sampling, keeping all original guards."""
-from tools.flight.optimizer_overlay import replace_once
+from tools.flight.overlays.optimizer_overlay import replace_once
 
 
 def apply(core):

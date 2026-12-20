@@ -56,7 +56,7 @@ def test_capture_age_rejects_stale_and_future_poses():
 
 def test_newest_image_waits_for_bracket_without_starving_previous_pair():
     from person_search.node import newest_bracketed_capture
-    from annual_runtime.pose_history import PoseHistory
+    from aspire_camera.poses import PoseHistory
     h=PoseHistory()
     h.add(10.,[0,0,1],[0,0,0,1]);h.add(10.02,[.01,0,1],[0,0,0,1])
     assert newest_bracketed_capture([10_010_000_000,10_050_000_000],h,10_060_000_000,.75)==10_010_000_000

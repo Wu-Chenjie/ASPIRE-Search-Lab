@@ -15,7 +15,7 @@ def test_native_generated_moving_curve_preserves_future_position_and_yaw_jets(tm
     from core.planning.bspline_trajectory import native_trajectory,safe_native_execution
     from core.planning.handoff import validate_handoff
     from core.exploration.voxel_mapping import VoxelMap
-    from core.planning.motion_limits import motion_limits
+    from aspire_interfaces.envelope import motion_limits
     root=Path(__file__).resolve().parents[1]
     limits=dict(speed=1.,acceleration=1.2,jerk=4.,yaw_rate=.9)
     monkeypatch.setenv('ANNUAL_MOTION_LIMITS',json.dumps(limits))

@@ -214,17 +214,14 @@ def test_run_continues_after_diagnostics_and_optional_process_failures(harness):
 
 def test_missing_viewer_config_and_optional_modes_leave_base_run_available(harness):
     harness.viewer_config_fails = True
-    result = harness.launch('--no-perception', '--confirmation-mode', 'registry', '--review-continuation',
-                            '--registry-cue-fixture', '--map-delay-fixture',
+    result = harness.launch('--no-perception', '--confirmation-mode', 'registry',
                             '--static-guidance-settings', '/missing/settings')
     assert result['error'] is None
     assert result['budget_end_sim'] == 80.
-    assert result['confirmation_mode'] == 'legacy'
-    assert not result['review_continuation']
+    assert result['confirmation_mode'] == ''
     assert 'person_search' not in harness.children
     assert set(result['diagnostics']) >= {
-        'viewer_configuration', 'perception', 'registry_cue_fixture', 'map_delay_fixture',
-        'review_continuation', 'static_pair'}
+        'viewer_configuration', 'perception', 'static_pair'}
 
 
 @pytest.mark.parametrize(('backend', 'custom_model'), [
@@ -356,7 +353,7 @@ def test_user_stop_ends_run_and_reports_cleanup(harness):
 
 
 def test_unavailable_affinity_tool_still_runs_workload(tmp_path):
-    from tools.flight.cpu_profile import CPUProfile
+    from tools.flight.runtime.cpu_profile import CPUProfile
 
     cpu = CPUProfile('render3-perception2', allowed=range(5))
     args = cpu.best_effort_command('gazebo', [sys.executable, '-c', 'print("workload")'])
@@ -378,33 +375,6 @@ def test_terminal_mission_fault_fails_result_after_full_budget(harness, attribut
     assert result['budget_end_sim'] == 80.
     assert result['error'] == f'{prefix}: fixture_latch'
     assert result['cleanup']['direct_returncodes']
-
-
-@pytest.mark.parametrize('completed', [True, False])
-def test_explicit_fault_fixture_accepts_expected_latch_and_requires_completion(harness, monkeypatch, completed):
-    from tools.flight import fault_injection
-
-    class FixtureSchedule(fault_injection.FaultSchedule):
-        def step(self, sim, flight, execution):
-            if sim >= 60. and completed:
-                self.state = 'complete'
-            elif sim >= 40.:
-                self.state = 'active'
-            return self.state == 'complete'
-
-    monkeypatch.setattr(fault_injection, 'FaultSchedule', FixtureSchedule)
-    harness.flight_fault = 'px4_failsafe_requires_new_session'
-    harness.takeoff_at = None
-    if completed:
-        result = harness.launch('--fault-injection', 'dds')
-        assert result['error'] is None
-        assert result['budget_end_sim'] == pytest.approx(60.)
-    else:
-        with pytest.raises(SystemExit):
-            harness.launch('--fault-injection', 'dds')
-        result = harness.result()
-        assert result['budget_end_sim'] == 80.
-        assert result['error'] == 'Fault fixture did not complete within budget'
 
 
 def test_zero_sim_budget_ends_immediately(harness):

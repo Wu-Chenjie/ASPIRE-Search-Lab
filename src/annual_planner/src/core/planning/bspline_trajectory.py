@@ -4,7 +4,7 @@ import os
 import numpy as np
 from scipy.interpolate import BSpline
 from .continuous_trajectory import ContinuousTrajectory
-from .motion_limits import motion_limits
+from aspire_interfaces.envelope import motion_limits
 
 
 BRAKE_DURATIONS = (.4, .6, .8, 1., 1.25, 1.5, 2., 2.5, 3., 4.)

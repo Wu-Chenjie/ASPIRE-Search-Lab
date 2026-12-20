@@ -10,7 +10,7 @@ from person_search.presence import PresenceTracker
 from person_search.registry_evidence import RegistryEvidence
 
 ROOT=Path(__file__).resolve().parents[1]
-HEADERS=ROOT/'tools/flight'
+HEADERS=ROOT/'tools/flight/overlays'
 
 
 def compile_run(tmp_path, source, stdin=''):

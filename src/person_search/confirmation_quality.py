@@ -82,40 +82,11 @@ def best_box_match(box, candidates, get_box, min_iou):
     return best
 
 
-def box_iou(a,b):
-    ax,ay,aw,ah=a;bx,by,bw,bh=b
-    area=max(0,min(ax+aw,bx+bw)-max(ax,bx))*max(0,min(ay+ah,by+bh)-max(ay,by))
-    return area/max(aw*ah+bw*bh-area,1.)
-
-
-class SemanticCandidateMemory:
-    """Short-lived image associations only, never independent people counts.
-
-    IDs are camera/image candidates, not identities. Missing/invalid depth has
-    an explicit unlocalized state; absence of later detections means unknown.
-    A later valid localization of the same capture updates without a new hit.
-    """
-    def __init__(self):self.candidates=[];self.last_time=-float('inf')
-
-    def update(self, rows, now):
-        if now<self.last_time:return rows
-        new_capture=now>self.last_time;self.last_time=now;used=set()
-        for row in rows:
-            c=best_box_match(row['box'], (c for c in self.candidates
-                if c['id'] not in used and c['last_seen'] <= now <= c['last_seen'] + 2.),
-                lambda c: c['box'], .3)
-            if c is None:
-                c=dict(id=len(self.candidates)+1,first_seen=now,last_seen=now,capture_count=0)
-                self.candidates.append(c)
-            used.add(c['id'])
-            if c.get('capture_time')!=now:c['capture_count']+=1
-            c.update(capture_time=now,last_seen=now,box=row['box'],confidence=row['confidence'],
-                     semantic_state='person_candidate',localization_state=row['localization_state'],
-                     visibility_state=row.get('visibility_state','unknown'),
-                     xyz=row['xyz'],depth_reason=row['depth_reason'])
-            row['semantic_candidate_id']=c['id']
-        if new_capture:
-            for c in self.candidates:
-                if c['id'] not in used:
-                    c['semantic_state']='not_currently_observed_unknown';c['visibility_state']='unknown'
-        return rows
+def box_iou(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    area = (
+        max(0, min(ax + aw, bx + bw) - max(ax, bx))
+        * max(0, min(ay + ah, by + bh) - max(ay, by))
+    )
+    return area / max(aw * ah + bw * bh - area, 1.)

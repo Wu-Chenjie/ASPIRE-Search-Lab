@@ -122,7 +122,7 @@ int main() {
 ''')
     root=Path(__file__).resolve().parents[1]
     binary=tmp_path/'contract'
-    subprocess.run([compiler,'-std=c++17','-O2','-I',str(root/'tools/flight'),
+    subprocess.run([compiler,'-std=c++17','-O2','-I',str(root/'tools/flight/overlays'),
                     str(source),'-o',str(binary)],check=True,capture_output=True)
     subprocess.run([str(binary)],check=True,capture_output=True)
 

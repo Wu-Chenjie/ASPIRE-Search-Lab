@@ -108,10 +108,13 @@ def test_capture_arrival_and_processing_times_are_distinct():
     assert row['last_observation_event_time']==10.7 and row['last_observation_processing_time']==10.9
     assert row['published_processing_time_s']==10.95
 
-def test_explicit_mode_preserves_baselines_and_rejects_legacy_xyz_review():
-    assert confirmation_options('hybrid',False,False)==('hybrid',False,True)
-    assert confirmation_options('decoupled',False,False)==('decoupled',False,False)
-    assert confirmation_options('decoupled',True,True)==('decoupled',False,False)
+def test_explicit_mode_rejects_legacy_modes_and_xyz_review():
+    assert confirmation_options('', False, False) == ('registry', False, False)
+    assert confirmation_options('decoupled', False, False) == ('decoupled', False, False)
+    assert confirmation_options('decoupled', True, True) == ('decoupled', False, False)
+    for bad in ('legacy', 'strict', 'hybrid'):
+        with pytest.raises(ValueError, match='Unknown confirmation_mode'):
+            confirmation_options(bad, False, False)
 
 
 def test_capture_transform_parent_child_and_stamp_are_checked():
@@ -132,7 +135,7 @@ def test_capture_transform_parent_child_and_stamp_are_checked():
 
 
 def test_independent_reporting_never_turns_visual_track_ids_into_true_people():
-    from tools.flight.presence_audit import audit_presence
+    from tools.flight.audits.presence_audit import audit_presence
     t=PresenceTracker();confirm(t);r=t.report(10.81)
     telemetry=[dict(kind='tracks',data=r),*[dict(kind='presence_event',data=e) for e in t.events]]
     positive=audit_presence(telemetry,dict(person=[4,0,0]))

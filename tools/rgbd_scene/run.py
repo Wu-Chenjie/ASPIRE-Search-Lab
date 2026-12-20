@@ -11,12 +11,12 @@ import sys
 import time
 import numpy as np
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT));sys.path.insert(0,str(ROOT/'src/annual_planner/src'))
+sys.path.insert(0,str(ROOT));sys.path.insert(0,str(ROOT/'src'))
 from tools.prepare_sim import prepare
 from tools.rgbd_scene.cameras import tf_arguments
 from tools.rgbd_scene.view import switch
 from tools.racer_ros2.light.processes import terminate
-from annual_runtime.rgbd_alignment import require_registered_pair,stamp_ns
+from aspire_camera.rgbd_alignment import require_registered_pair, stamp_ns
 
 
 def main():

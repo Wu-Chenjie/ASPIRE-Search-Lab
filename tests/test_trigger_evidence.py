@@ -156,7 +156,7 @@ def test_live_health_is_atomic_bounded_and_surfaces_idle_errors(tmp_path):
     assert (ring.folder/'health.json').stat().st_size<=4096;ring.close()
 
 def test_live_capture_gate_rejects_error_stale_session_and_delay():
-    from tools.flight.capture_health import health_fault
+    from tools.flight.runtime.capture_health import health_fault
     x=dict(schema=1,session='a',wall_ns=10**9,disk_limit=33554432,hook_max_wall_s=.001)
     assert health_fault(x,2*10**9,'a') is None
     for patch in [dict(write_errors=1),dict(queue_dropped=1),dict(oversize=1),dict(wall_ns=-4*10**9),dict(session='b'),dict(closed=True),dict(hook_max_wall_s=.201)]:

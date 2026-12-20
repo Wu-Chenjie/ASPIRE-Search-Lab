@@ -29,7 +29,7 @@ def test_bootstrap_audit_rejects_obstacle_between_clear_endpoint_heights():
 
 
 def test_measured_bootstrap_guard_requires_persistent_deviation():
-    from tools.flight.run_safety import BootstrapTrackingWatchdog
+    from tools.flight.runtime.run_safety import BootstrapTrackingWatchdog
     w=BootstrapTrackingWatchdog()
     def message(t,error,reason='initial_yaw_scan'):
         return dict(time=t,tracking_error=error,reason=reason,ready=False)

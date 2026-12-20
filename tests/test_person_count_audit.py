@@ -1,6 +1,6 @@
 """Independent evaluation must not count duplicate track IDs as extra people."""
 import json
-from tools.flight.evaluate import evaluate
+from tools.flight.audits.evaluate import evaluate
 
 
 def test_one_person_two_matching_tracks_is_a_duplicate_not_two_people(tmp_path):

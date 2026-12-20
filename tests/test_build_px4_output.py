@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 
-from tools.flight import build_px4
+from tools.flight.runtime import build_px4
 
 
 def test_isolated_px4_build_claims_precreated_output_once(tmp_path, monkeypatch):

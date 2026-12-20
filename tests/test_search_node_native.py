@@ -11,7 +11,7 @@ from std_msgs.msg import String
 from rclpy.qos import QoSProfile,DurabilityPolicy
 
 
-@pytest.mark.parametrize('backend',['hog','stub','yolo','yolo_ambiguous'])
+@pytest.mark.parametrize('backend',['stub','yolo','yolo_ambiguous'])
 def test_node_requires_capture_time_map_tf(tmp_path,backend):
     segmentation_contract=backend=='stub'
     if backend.startswith('yolo') and not os.environ.get('SEARCH_YOLO_WEIGHTS'):pytest.skip('Optional actual locked model integration')
@@ -20,7 +20,7 @@ def test_node_requires_capture_time_map_tf(tmp_path,backend):
     if not capture:pytest.skip('Set SEARCH_CAPTURE to native static RGB-D run')
     root=Path(__file__).resolve().parents[1];folder=Path(capture)/'visible';record=json.loads((folder/'frame.json').read_text())
     env={**os.environ,'PYTHONPATH':str(root/'src')+os.pathsep+str(root/'src/annual_planner/src')+os.pathsep+os.environ.get('PYTHONPATH',''),'PYTHONDONTWRITEBYTECODE':'1'}
-    cmd=[sys.executable,'-m','person_search.node','--ros-args','-p','max_frame_age_s:=0.0']
+    cmd=[sys.executable,'-m','person_search.node','--ros-args','-p','confirmation_mode:=registry','-p','max_frame_age_s:=0.0']
     if backend.startswith('yolo'):
         env['PYTHONPATH']=os.environ['SEARCH_YOLO_PYTHON']+os.pathsep+env['PYTHONPATH']
         cmd.extend(['-p','detector_backend:=yolo11n-seg','-p','segmentation_weights:='+os.environ['SEARCH_YOLO_WEIGHTS']])
@@ -30,7 +30,7 @@ def test_node_requires_capture_time_map_tf(tmp_path,backend):
         script='''import sys,types,numpy as np
 from person_search.segmentation import PersonMask
 class Stub:
- def __init__(self,*args):pass
+ def __init__(self,*args,**kwargs):pass
  def detect(self,rgb):
   m=np.zeros(rgb.shape[:2],bool);m[85:160,140:180]=True
   return [PersonMask((140,85,40,75),.9,m)]
@@ -38,7 +38,7 @@ sys.modules['person_search.yolo']=types.SimpleNamespace(YoloPersonDetector=Stub)
 from person_search.node import main
 main()
 '''
-        cmd=[sys.executable,'-c',script,'--ros-args','-p','detector_backend:=yolo11n-seg','-p','max_frame_age_s:=0.0']
+        cmd=[sys.executable,'-c',script,'--ros-args','-p','confirmation_mode:=registry','-p','detector_backend:=yolo11n-seg','-p','max_frame_age_s:=0.0']
     log=(tmp_path/'node.log').open('w');child=subprocess.Popen(cmd,env=env,stdout=log,stderr=subprocess.STDOUT)
     rclpy.init();node=rclpy.create_node('search_node_native_test');out=[]
     sub=node.create_subscription(String,'/search/tracks',out.append,10)

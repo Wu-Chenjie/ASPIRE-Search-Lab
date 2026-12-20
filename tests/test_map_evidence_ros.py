@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 from annual_runtime.pointcloud_mapping_node import PointCloudMapper
 from core.exploration.voxel_mapping import VoxelMap
 from annual_runtime.trigger_evidence import EvidenceRing
-from tools.flight.map_display import MapDisplay
+from tools.flight.runtime.map_display import MapDisplay
 
 def test_real_ros_trigger_and_raw_mapper_capture_exactly_replay(tmp_path,monkeypatch):
     monkeypatch.setenv('RACER_MAP_EVIDENCE_DIR',str(tmp_path/'evidence'))

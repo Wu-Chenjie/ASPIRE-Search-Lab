@@ -96,7 +96,7 @@ def validate_safe_handoff(old, new, boundary, current_progress, *, expected_old,
     No trajectory, reference, authorization or observation state is mutated.
     """
     from .execution_safety import stopping_reserve
-    from .motion_limits import motion_limits
+    from aspire_interfaces.envelope import motion_limits
 
     def budget():
         return check_handoff_budget(now, native_stamp, mapper_stamp, started, clock)

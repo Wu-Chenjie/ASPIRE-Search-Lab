@@ -11,6 +11,17 @@
 
 日常改动从 `main` 开短分支，如 `b/vision-confidence` 或 `d/room-layout`。提交 PR 时附上验证命令和结果。改动话题、坐标、时间戳或场景格式时，同步更新接口说明，并请数据提供方和使用方共同复核。合并前跑一次全套主机测试。[接口与验收](docs/TEAM-INTERFACES.md)
 
+## 目录结构与交接导航
+
+- **共享契约**：[src/aspire_interfaces](src/aspire_interfaces)（话题名、方位包格式、可见性与运行包络 `envelope.py`，零 ROS 依赖）。
+- **A · 规划与仿真**：[src/annual_planner](src/annual_planner)、[src/aspire_planning](src/aspire_planning)、[tools/racer_ros2](tools/racer_ros2)、[tools/flight/run.py](tools/flight/run.py)（公开入口）及其子包 `tools/flight/runtime`（配置、启动、遥测与守护）、`tools/flight/overlays`（原生 C++ RACER 覆盖层与头文件）、`tools/flight/audits`（离线证书审计与评估）。
+- **B · 视觉识别**：[src/person_search](src/person_search)、[config/detectors](config/detectors)。默认 `registry` 模式与 `rfdetr-seg-nano` / `yolo11n-seg` 分割后端。
+- **C · 深度相机**：[src/aspire_camera](src/aspire_camera)、[tools/rgbd_scene](tools/rgbd_scene)。
+- **D · 地图与场景**：[tools/scenarios](tools/scenarios)（含 `bundle.py`、`room.py`、`depot07.py`）、[tools/prepare_sim.py](tools/prepare_sim.py)、[tools/hm3d](tools/hm3d)。
+- **独立硬件装配**：[hardware/f450](hardware/f450)（与 ROS 仿真解耦的参数化装配模型）。
+
+模块依赖边界由 [tests/test_team_boundaries.py](tests/test_team_boundaries.py) 中的 AST 静态检查强制守护。
+
 ## 复现 Depot 07 联调
 
 在团队的 WSL 运行机上，从仓库根目录执行。资产使用 `/opt/aspire/assets/depot07-20261118`。该目录的 `start.sh` 用于单独查看 Gazebo 世界。联调入口读取同一套资产，保留仓库、人物、R-01 及原始摆位，把配准 RGB-D 和 PX4 所需的改动写入外部运行目录中的场景副本。原始资产仍由资产目录维护。

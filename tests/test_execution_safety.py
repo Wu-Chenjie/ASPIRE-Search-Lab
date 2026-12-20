@@ -8,7 +8,7 @@ from core.planning.bspline_trajectory import native_trajectory,append_safe_brake
 from core.planning.continuous_trajectory import ContinuousTrajectory
 from core.planning.execution_safety import NativeSafetyMap,ExecutionCorridor,certified_brake,polynomial_box
 from core.planning.execution_safety import stopped_planning_reference
-from core.planning.motion_limits import motion_limits
+from aspire_interfaces.envelope import motion_limits
 
 
 def maps():
@@ -107,7 +107,7 @@ def test_actual_id9_new_hits_invalidate_brake_and_allow_early_c2_stop():
 
 def test_depot07_new_hit_can_stop_from_the_recorded_id22_jet(monkeypatch):
     from core.planning.bspline_trajectory import BRAKE_DURATIONS, native_prefix, stopping_polynomial
-    from core.planning.motion_limits import motion_environment
+    from aspire_interfaces.envelope import motion_environment
 
     monkeypatch.setenv('ANNUAL_MOTION_LIMITS', motion_environment(
         {'motion_limits': dict(speed=1., acceleration=1.2, jerk=4., yaw_rate=.9)})['ANNUAL_MOTION_LIMITS'])

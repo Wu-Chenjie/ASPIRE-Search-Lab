@@ -1,7 +1,7 @@
 """Build the small pinned compatibility guard outside source; no package installs."""
 from pathlib import Path
 import argparse,json,subprocess,sys
-from tools.flight.gazebo_guard import SOURCE,PLUGIN,SIM,sha,ROOT
+from tools.flight.runtime.gazebo_guard import SOURCE, PLUGIN, SIM, sha, ROOT
 def main():
     p=argparse.ArgumentParser();p.add_argument('output',type=Path);a=p.parse_args();out=a.output.resolve()
     if sys.platform!='linux':raise ValueError('Build against the installed Gazebo Sim 8 Linux runtime')

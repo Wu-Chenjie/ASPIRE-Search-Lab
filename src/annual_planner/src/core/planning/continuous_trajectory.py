@@ -7,7 +7,7 @@ implementation of minimum control interpolation, not a vendored GCOPTER/MINCO
 implementation.
 """
 import numpy as np
-from .motion_limits import motion_limits
+from aspire_interfaces.envelope import motion_limits
 from scipy.interpolate import make_interp_spline, PPoly
 
 

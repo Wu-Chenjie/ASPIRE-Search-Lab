@@ -12,9 +12,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT/'src/annual_planner'
 sys.path.insert(0, str(ROOT))
-sys.path[:0] = [str(ROOT/'src'), str(PACKAGE/'src')]
+sys.path.insert(0, str(ROOT/'src'))
 from aspire_camera.gazebo import configure_camera, transforms, bridge_topics, RGB_DEPTH_CONTRACT
-from core.planning.motion_limits import MotionLimits, RACER_EXAMPLE, AGGRESSIVE
+from aspire_interfaces.envelope import MotionLimits, RACER_EXAMPLE, AGGRESSIVE
 
 
 def landing_support(models):

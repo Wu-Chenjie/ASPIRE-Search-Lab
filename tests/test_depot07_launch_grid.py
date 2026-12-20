@@ -1,8 +1,7 @@
 import math
 
-from core.exploration.voxel_config import VoxelConfig
-from core.planning.execution_safety import TRACKING_MARGIN
-from tools.flight.scene_bundle import align_launch_bounds
+from aspire_interfaces.envelope import TRACKING_MARGIN, VoxelConfig
+from tools.scenarios.bundle import align_launch_bounds
 from tools.scenarios.depot07 import south_map_bound
 
 

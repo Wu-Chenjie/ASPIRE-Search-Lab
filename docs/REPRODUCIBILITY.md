@@ -23,7 +23,7 @@ source "$ASPIRE_NATIVE_WS/install/setup.bash"
 python3 tools/search/build_native.py "$ASPIRE_NATIVE_SRC_CHECK" --execution-safety
 ```
 
-A 与 D 先用同一个房间确认三组场景能加载。无人组用于检查误报，起点可见组用于检查感知链路，遮挡组用于检查复查决策。每次使用独立输出目录，并记录代码提交、场景、检测权重和运行配置。结束后看 `result.json`、`telemetry.jsonl` 和 `flight/0/events.jsonl`。需要复核执行证书时，使用 [离线证书审计](../tools/flight/stage23_safety_audit.py)。报告中注明使用了主机测试、静态采集还是 PX4 SITL 闭环，跳过项注明原因。
+A 与 D 先用同一个房间确认三组场景能加载。无人组用于检查误报，起点可见组用于检查感知链路，遮挡组用于检查复查决策。每次使用独立输出目录，并记录代码提交、场景、检测权重和运行配置。结束后看 `result.json`、`telemetry.jsonl` 和 `flight/0/events.jsonl`。需要复核执行证书时，使用 [离线证书审计](../tools/flight/audits/safety_audit.py)。报告中注明使用了主机测试、静态采集还是 PX4 SITL 闭环，跳过项注明原因。
 
 同一固定场景的引导开关对照见 [配对验收](STATIC-EVALUATION.md)。
 

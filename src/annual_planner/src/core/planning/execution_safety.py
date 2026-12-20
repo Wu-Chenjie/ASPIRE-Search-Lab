@@ -12,10 +12,9 @@ import numpy as np
 from core.exploration.collision_geometry import CLEARANCE_TOLERANCE_M
 from core.exploration.observation_completion import failed_observation_proof
 from .continuous_trajectory import ContinuousTrajectory, maximum_norm
-from .motion_limits import motion_limits
+from aspire_interfaces.envelope import TRACKING_MARGIN, motion_limits
 from .bspline_trajectory import BRAKE_DURATIONS, brake_shapes, join_brake, native_prefix, stopping_polynomial
 
-TRACKING_MARGIN = .25
 # Start the finite stop while comfortable margin remains before the 0.25 m tube limit.
 TRACKING_BRAKE_TRIGGER = .15
 MAX_MAP_AGE = 2.0

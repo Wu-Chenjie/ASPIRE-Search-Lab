@@ -6,8 +6,7 @@ import json
 from pathlib import Path
 import re
 import warnings
-
-MASK_DETECTORS = ('yolo11n-seg', 'rfdetr-seg-nano')
+from aspire_interfaces.envelope import MASK_DETECTORS
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/"src"),str(ROOT/"src/annual_planner/src")]
 import numpy as np
 import pytest
-from annual_runtime.pose_history import PoseHistory
+from aspire_camera.poses import PoseHistory
 from person_search.presence import PresenceTracker,association_view
 from person_search.registry_evidence import RegistryEvidence
 from person_search.segmentation import PersonMask
@@ -146,7 +146,7 @@ def test_perception_worker_recovers_after_a_work_item_exception():
 
     path = ROOT/'src/person_search/node.py'
     tree = ast.parse(path.read_text())
-    search = next(node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == 'Search')
+    search = next(node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == 'PersonSearchNode')
     methods = [node for node in search.body if isinstance(node, ast.FunctionDef)
                and node.name in ('start_worker', 'stop_worker', 'wake_process')]
     env = dict(threading=threading, rclpy=N(ok=lambda: True))

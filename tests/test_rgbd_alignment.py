@@ -3,7 +3,7 @@ from types import SimpleNamespace as S
 import copy
 import numpy as np
 import pytest
-from annual_runtime.rgbd_alignment import require_registered_pair
+from aspire_camera.rgbd_alignment import require_registered_pair
 
 
 def pair():

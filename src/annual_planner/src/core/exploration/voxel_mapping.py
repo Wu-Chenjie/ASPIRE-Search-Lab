@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 from core.obstacles import OccupancyGrid
 from core.exploration.collision_geometry import (collision_metric, BODY_HALF_XY,
     BODY_CENTER_Z, BODY_HALF_Z, CLEARANCE_TOLERANCE_M)
-from core.exploration.voxel_config import voxel_config
+from aspire_interfaces.envelope import voxel_config
 
 
 class VoxelMap:

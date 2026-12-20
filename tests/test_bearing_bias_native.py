@@ -7,7 +7,7 @@ import pytest
 def test_fresh_review_requires_latest_same_source_rgbd(tmp_path):
     compiler=shutil.which('g++') or shutil.which('clang++')
     if not compiler:pytest.skip('C++ compiler unavailable')
-    header=Path(__file__).resolve().parents[1]/'tools/flight'
+    header=Path(__file__).resolve().parents[1]/'tools/flight/overlays'
     source=tmp_path/'fresh.cpp';binary=tmp_path/'fresh'
     source.write_text(r'''
 #include "fresh_review.hpp"
@@ -86,7 +86,7 @@ int main(){
 def test_native_bounded_bearing_policy(tmp_path):
     compiler=shutil.which('g++') or shutil.which('clang++')
     if not compiler:pytest.skip('C++ compiler unavailable')
-    header=Path(__file__).resolve().parents[1]/'tools/flight'
+    header=Path(__file__).resolve().parents[1]/'tools/flight/overlays'
     code=r'''
 #include "bearing_bias.hpp"
 #include <cassert>

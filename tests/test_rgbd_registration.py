@@ -1,8 +1,18 @@
 from types import SimpleNamespace as N
 import numpy as np
 import pytest
-from annual_runtime.depth_projection import decode_depth as decode_raw_depth, project_depth, project_depth_message
-from annual_runtime.rgbd_registration import RectifiedCamera,CaptureTransform,decode_depth,register_depth,camera_info_model
+from aspire_camera.depth_projection import (
+    decode_depth as decode_raw_depth,
+    project_depth,
+    project_depth_message,
+)
+from aspire_camera.rgbd_registration import (
+    RectifiedCamera,
+    CaptureTransform,
+    decode_depth,
+    register_depth,
+    camera_info_model,
+)
 
 def test_depth_units_padding_endianness_and_invalids():
     for endian in ('>','<'):

@@ -17,7 +17,7 @@ def test_distinct_authorization_rejections_enter_bounded_real_cpp_policy(tmp_pat
         pytest.skip('C++ compiler unavailable')
     binary = tmp_path/'authorization-recovery'
     subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-I', str(ROOT/'tools/flight'), str(ROOT/'tests/authorization_recovery_test.cpp'),
+                    '-I', str(ROOT/'tools/flight/overlays'), str(ROOT/'tests/authorization_recovery_test.cpp'),
                     '-o', str(binary)], check=True, capture_output=True, text=True)
     result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
     assert 'trigger=3 recovery_attempts=9 duplicate_feedback=300 activation_only_reset=1' in result.stdout
@@ -34,7 +34,7 @@ def generate(path, *flags):
 
 
 def test_opt_in_overlay_touches_only_fsm_and_admission_helper(tmp_path):
-    from tools.flight.authorization_recovery_overlay import apply
+    from tools.flight.overlays.authorization_recovery_overlay import apply
     build = tmp_path/'default';generate(build)
     core = build/'src/racer_core'
     before = hashes(core)

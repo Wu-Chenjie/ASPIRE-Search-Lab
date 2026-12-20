@@ -14,7 +14,7 @@ def test_recorder_drains_native_callbacks_before_interpreter_shutdown(tmp_path,t
  node=gz.Node();pub=node.advertise('/world/annual/dynamic_pose/info',Pose_V)
  try:
   with (tmp_path/'recorder.log').open('w') as log:
-   proc=subprocess.Popen([sys.executable,'-m','tools.flight.evaluation_recorder',str(tmp_path)],
+   proc=subprocess.Popen([sys.executable,'-m','tools.flight.runtime.evaluation_recorder',str(tmp_path)],
                          cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
    try:
     deadline=time.monotonic()+8

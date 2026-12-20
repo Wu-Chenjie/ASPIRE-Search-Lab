@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from tools.flight.logger_configuration import install_logger_topics
+from tools.flight.runtime.logger_configuration import install_logger_topics
 
 def stock(tmp_path):
  b=tmp_path/'build';p=b/'etc/init.d-posix/airframes';p.mkdir(parents=True);(p/'4002_gz_x500_depth').write_text('original airframe\n');(b/'etc/init.d').mkdir();(b/'etc/init.d/rc.logging').write_text('original logging startup\n');(b/'etc/extras').mkdir();(b/'etc/extras/metadata').write_bytes(b'fixed');return b

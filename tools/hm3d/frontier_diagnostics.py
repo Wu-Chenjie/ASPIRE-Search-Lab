@@ -1,5 +1,5 @@
 """Instrument native RACER sampling rejection causes on a generated build only."""
-from tools.flight.optimizer_overlay import replace_once
+from tools.flight.overlays.optimizer_overlay import replace_once
 
 
 def apply(core):

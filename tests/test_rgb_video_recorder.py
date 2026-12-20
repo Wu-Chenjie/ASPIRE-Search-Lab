@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from tools.flight import video_recorder
+from tools.flight.runtime import video_recorder
 
 
 @pytest.fixture

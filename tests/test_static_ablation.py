@@ -29,7 +29,7 @@ def test_review_modes_share_detector_and_runtime():
 
 def test_observation_budget_distinguishes_execution_and_reservation(tmp_path):
     binary = tmp_path/'test'
-    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight'),'-x','c++','-','-o',str(binary)],
+    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight/overlays'),'-x','c++','-','-o',str(binary)],
                    check=True, text=True, input=r"""
 #include "static_review_budget.hpp"
 #include <cassert>

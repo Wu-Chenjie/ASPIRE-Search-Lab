@@ -12,7 +12,7 @@ from tools.racer_ros2.configuration import configuration
 
 
 def frames(capture):
-    from annual_runtime.depth_projection import project_depth,SENSOR_TRANSLATION
+    from aspire_camera.depth_projection import project_depth, SENSOR_TRANSLATION
     capture=Path(capture)
     recorded=capture/'native-racer/measured-input.jsonl.gz'
     if recorded.is_file():

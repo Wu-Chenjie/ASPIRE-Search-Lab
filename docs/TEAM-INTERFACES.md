@@ -9,7 +9,7 @@
 | 建图 → RViz | `/drone_0/surface_hits`、`/search/surface_cloud` | 两者均为 map 系中的 PointCloud2。前者沿用深度采集时间戳，仅含建图帧中射程小于 4.5 m 的实测命中。后者每个 5 cm 显示格保留一个实测点，有新点时以最多 2 Hz 发布累计快照，使用 reliable、transient local、深度 1。规划继续使用原生射线与 0.30 m 占据图。 |
 | B → A | /uav0/search/target_observations，std_msgs/String 中的 JSON | registry 模式使用 schema 1。observations 行含 robot、session、counter、sequence、capture_s、visual_state、localization_state、has_bearing、has_position。位置或方位仅在相应标志有效时消费。位置指可见表面。一个来源 ID 可在多次观测中出现。 |
 | B → A | /search/bearing_evidence，std_msgs/Float64MultiArray | 方位引导使用已有 v1 定长 17 项数值布局，包含采集时间、原点、方向、角范围及支持帧数。Python 编码位于 aspire_interfaces/bearing.py。 |
-| A → B | /drone_0/view_execution，std_msgs/String 中的 JSON | 执行节点报告活动任务、实际到达及观测证据；B 以捕获时间判断是否为到达后的新证据。历史复查模式另用 /search/review_goal、/search/review_status 和 /search/review_cancel。 |
+| A → B | /drone_0/view_execution，std_msgs/String 中的 JSON | 执行节点报告活动任务、实际到达及观测证据；B 以捕获时间判断是否为到达后的新证据。 |
 
 B 在 `/search/semantic_candidates` 中随每个采集时间戳发布 `received_wall_s`（节点接收该 RGB 帧时的单调墙钟秒数）和 `first_semantic_latency_wall_s`（接收到首次发布语义的墙钟耗时）。同一帧补发深度或状态时保留首发值。吞吐诊断中的 `rgb_ingest_dropped_total` 只计开始处理前因队列满而被挤出的 RGB 帧。
 
@@ -28,4 +28,4 @@ Depot 07 的 `registry` + `--bearing-bias` 联调中，局部人体通过现有 
 
 验收建议采用一个遮挡实例。D 核验遮挡与可见区域，C 核验图像和深度配准，B 对同一来源输出带采集时刻的观测，A 按实际授权与到达反馈检查复查结果。主机交接回归见 tests/test_team_boundaries.py，仿真入口的进程替身测试见 tests/test_flight_entry_supervision.py。
 
-共享话题见 [topics.py](../src/aspire_interfaces/topics.py)。人员观测的生产者见 [registry_evidence.py](../src/person_search/registry_evidence.py)，原生解码器见 [target_protocol.hpp](../tools/flight/target_protocol.hpp)。原生代码使用 C++ 接口，修改字段时两端需一起运行 [注册表测试](../tests/test_target_registry.py)。
+共享话题见 [topics.py](../src/aspire_interfaces/topics.py)。人员观测的生产者见 [registry_evidence.py](../src/person_search/registry_evidence.py)，原生解码器见 [target_protocol.hpp](../tools/flight/overlays/target_protocol.hpp)。原生代码使用 C++ 接口，修改字段时两端需一起运行 [注册表测试](../tests/test_target_registry.py)。

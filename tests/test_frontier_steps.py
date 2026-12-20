@@ -23,7 +23,7 @@ def test_native_frontier_steps_follow_mirrored_measured_space(tmp_path):
         flags = ['-I', str(incl)]
     root = Path(__file__).resolve().parents[1]
     exe = tmp_path / 'frontier-steps-test'
-    subprocess.run([compiler, '-std=c++17', *flags, '-I', str(root / 'tools/flight'),
+    subprocess.run([compiler, '-std=c++17', *flags, '-I', str(root / 'tools/flight/overlays'),
                     str(root / 'tests/frontier_steps_test.cpp'), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 

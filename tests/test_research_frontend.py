@@ -67,5 +67,5 @@ assert(r.records.size()==140);assert(r.groupConfirmed({"uav0","s",1}));
 assert(r.records.begin()->second.history.empty());
 auto old=r.records.begin()->second.latest;assert(!r.ingest(old,500.).accepted);
 }''')
-    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight'),str(source),'-o',str(binary)],check=True,capture_output=True)
+    subprocess.run(['c++','-std=c++17','-I',str(ROOT/'tools/flight/overlays'),str(source),'-o',str(binary)],check=True,capture_output=True)
     subprocess.run([str(binary)],check=True)

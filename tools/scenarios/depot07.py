@@ -9,11 +9,10 @@ import shutil
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
-from tools.flight.scene_bundle import align_launch_bounds, scene
+from tools.scenarios.bundle import align_launch_bounds, scene
 from aspire_camera.gazebo import set_text
 from aspire_camera.mount import DEPTH_TRANSLATION
-from core.exploration.voxel_config import VoxelConfig
-from core.planning.execution_safety import TRACKING_MARGIN
+from aspire_interfaces.envelope import TRACKING_MARGIN, VoxelConfig
 
 
 DEFAULT_CAMERA_FPS = 60.0

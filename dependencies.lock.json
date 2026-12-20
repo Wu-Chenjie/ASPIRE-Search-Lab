@@ -8,7 +8,7 @@
   "person_asset_lock": "tools/rgbd_scene/assets.lock.json",
   "generated_sources": "external/racer_ros2_ws/migration.json",
   "detector": {
-    "baseline": "OpenCV built-in HOG",
+    "default": "rfdetr-seg-nano",
     "registry_manifest": "config/detectors/yolo11n-seg-locked.json",
     "registry_python_lock": "requirements-segmentation.lock"
   },

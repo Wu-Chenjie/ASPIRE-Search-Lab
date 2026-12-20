@@ -9,7 +9,7 @@ def test_native_recovery_failure_flood_and_state_transitions(tmp_path):
     compiler=shutil.which('c++')
     if compiler is None:pytest.skip('C++ compiler unavailable')
     root=Path(__file__).resolve().parents[1];binary=tmp_path/'recovery-policy-test'
-    subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-I',str(root/'tools/flight'),str(root/'tests/recovery_policy_test.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
+    subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-I',str(root/'tools/flight/overlays'),str(root/'tests/recovery_policy_test.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
     result=subprocess.run([str(binary)],check=True,capture_output=True,text=True)
     assert 'PASS:' in result.stdout
 
@@ -32,7 +32,7 @@ def test_real_native_recovery_and_optimizer_failures(tmp_path,monkeypatch,case):
     import numpy as np
     from core.planning.bspline_trajectory import native_trajectory,safe_native_execution
     from core.exploration.voxel_mapping import VoxelMap
-    from core.planning.motion_limits import motion_limits
+    from aspire_interfaces.envelope import motion_limits
     root=Path(__file__).resolve().parents[1]
     binary=Path(get_package_prefix('racer_core'))/'lib/racer_core/task_recovery_probe'
     fixed_return = case in ('return-kino', 'return-waypoint')
