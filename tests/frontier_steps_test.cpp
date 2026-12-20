@@ -45,6 +45,33 @@ struct Camera {
   double heading;
 };
 
+void terminal_preference() {
+  VoxelMap map;
+  map.frontier = false;
+  const V p(.1,.1,1.1), other(-1.1,.1,1.1);
+  auto preferred = [&]{return aspire_steps::preferredStop(map,p,.6);};
+  assert(std::abs(aspire_steps::bodyGap(V(.8,0.,.6),.6)-.5275383485987569)<1e-10);
+  map.overrides[{6,0,5}] = VoxelMap::UNKNOWN;
+  assert(preferred()); // box gap 1.10 m, unknown needs .60 + .35
+  map.overrides[{6,0,5}] = VoxelMap::OCCUPIED;
+  assert(!preferred()); // measured requires .60 + .55
+  struct View { V pos_; int visib_num_; };
+  std::vector<View> views{{p,10},{other,9},{other,8}};
+  aspire_steps::preferView(map,views,.6,.8);
+  assert(views.size()==3 && views[0].pos_==other && views[1].pos_==p);
+  views={{p,10},{other,8}};
+  aspire_steps::preferView(map,views,.6,.8);
+  assert(views.front().pos_==p); // never promote below the original visibility cutoff
+  map.overrides.clear();
+  map.overrides[{5,0,5}] = VoxelMap::UNKNOWN;
+  assert(!preferred());
+  map.overrides.clear();
+  map.overrides[{0,0,10}] = VoxelMap::OCCUPIED;
+  assert(preferred()); // vertical gap .90 m is sufficient
+  map.overrides[{0,0,9}] = VoxelMap::OCCUPIED;
+  assert(!preferred());
+}
+
 void imminent_viewpoint() {
   using aspire_steps::Source;
   VoxelMap map;
@@ -61,6 +88,18 @@ void imminent_viewpoint() {
   auto selected = refine({V(1.5, .1, 1.1), short_view}, {0., .08});
   assert(selected.source == Source::Native && selected.point == short_view && selected.yaw == .08);
   assert(selected.visible == 3);
+
+  // A measured voxel near only one endpoint can break the time preference.
+  const V wider(1.4,.5,1.1);
+  map.overrides[{6,-5,5}]=VoxelMap::OCCUPIED;
+  assert(refine({short_view,wider},{0.,-.27}).point==short_view);
+  selected=aspire_steps::refine(map,camera,root,0.,tour,0.,{short_view,wider},{0.,-.27},
+      frontier,center,radii,.3,.325,.6);
+  assert(selected.point==wider && selected.source==Source::Native);
+  selected=aspire_steps::refine(map,camera,root,0.,tour,0.,{short_view},{0.},
+      frontier,center,radii,.3,.325,.6);
+  assert(selected.point==short_view); // no preferred endpoint, retain the old choice
+  map.overrides.clear();
 
   // A yaw which cannot see the frontier leaves the staged measured view as the next option.
   selected = refine({short_view}, {M_PI});
@@ -152,6 +191,7 @@ int main(){
   assert(!aspire_steps::select(ma,origin,target,fa,fa[12],yes,a,ha));
   ma.closed=false;
   assert(!aspire_steps::select(ma,origin,target,fa,fa[12],[](const V&){return false;},a,ha));
+  terminal_preference();
   imminent_viewpoint();
   repeated_replacement();
   std::cout<<"PASS mirrored geometry, no measured corridor, and all candidates ineligible\n";

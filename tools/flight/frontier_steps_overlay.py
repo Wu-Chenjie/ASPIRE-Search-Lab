@@ -7,6 +7,22 @@ def apply(core):
     shutil.copyfile(Path(__file__).with_name('frontier_steps.hpp'),
                     core/'include/exploration_manager/aspire_frontier_steps.hpp')
     inc='#include <exploration_manager/aspire_frontier_steps.hpp>\n'
+    header=core/'include/active_perception/frontier_finder.h'
+    header.write_text(replace_once(header.read_text(), '  shared_ptr<PerceptionUtils> percep_utils_;',
+        """  shared_ptr<PerceptionUtils> percep_utils_;
+  double terminal_radius_ = 0., terminal_decay_ = 0.;"""))
+    finder=core/'src/active_perception/frontier_finder.cpp'
+    anchor='      if (first_new_ftr_ == frontiers_.end()) first_new_ftr_ = inserted;'
+    text=replace_once(finder.read_text(), anchor, """      if (terminal_radius_ > 0.)
+        aspire_steps::preferView(*edt_env_->sdf_map_, inserted->viewpoints_, terminal_radius_, terminal_decay_);
+"""+anchor)
+    # A promoted view need not have the highest coverage. The remainder
+    # stays sorted and the original visibility cutoff remains in force.
+    finder.write_text(inc+replace_once(text,
+        'int visib_thresh = frontier.viewpoints_.front().visib_num_ * max_decay;',
+        """const auto peak = std::max_element(frontier.viewpoints_.begin(), frontier.viewpoints_.end(),
+            [](const Viewpoint& a, const Viewpoint& b){return a.visib_num_ < b.visib_num_;});
+        int visib_thresh = peak->visib_num_ * max_decay;"""))
     header=core/'include/exploration_manager/fast_exploration_manager.h'
     text=replace_once(header.read_text(),
         'const Vector3d& acc, const Vector3d& yaw);',
@@ -22,6 +38,15 @@ private:
     s=replace_once(f.read_text(), anchor, anchor+'''
   nh.param("sdf_map/obstacles_inflation", frontier_step_radius_, -1.0);
   frontier_step_radius_ = std::max(.50, frontier_step_radius_);''')
+    anchor='  nh.param("search/static_event_audit",task_static_event_audit_,false);'
+    s=replace_once(s, anchor, anchor+"""
+  if (task_static_event_audit_ && ep_->drone_num_ == 1 && aspire_steps::enabled()) {
+    const char* profile = std::getenv("ASPIRE_EXECUTION_SAFETY_PROFILE");
+    if (!profile || (std::string(profile) != "sitl_frontier" && std::string(profile) != "sitl_relaxed")) {
+      frontier_finder_->terminal_radius_ = frontier_step_radius_;
+      frontier_finder_->terminal_decay_ = ep_->max_decay_;
+    }
+  }""")
     start=s.index('int FastExplorationManager::planExploreMotion(')
     end=s.index('\nint FastExplorationManager::planTrajToView(', start)
     plan=s[start:end]
@@ -71,7 +96,7 @@ private:
     const auto observation = aspire_steps::refine(*sdf_map_, *frontier_finder_->percep_utils_,
         pos, yaw[0], tour_point, tour_yaw, alternatives, headings, ed_->frontiers_[next_frontier],
         ed_->averages_[next_frontier], Vector3d(frontier_step_radius_ + step_pad, frontier_step_radius_ + step_pad, .30 + step_pad),
-        ViewNode::vm_, ViewNode::yd_);
+        ViewNode::vm_, ViewNode::yd_, frontier_finder_->terminal_radius_);
     const bool candidate = observation.source != aspire_steps::Source::None;
     prefer_observation = candidate && frontier_step_history_.accept(
         pos, observation.point, sdf_map_->getResolution());
@@ -127,6 +152,10 @@ private:
       return task_np_policy_.eligible({p.x(),p.y(),p.z()},root,now) &&
              aspire_steps::measuredLeg(*map,p,p,step_radii,map->getResolution());
     };
+    auto preferred = [&](const Eigen::Vector3d& p) {
+      const double xy = expl_manager_->frontier_finder_->terminal_radius_;
+      return xy > 0. && aspire_steps::preferredStop(*map, p, xy);
+    };
     auto goal = aspire_steps::recoveryRetreat(task_np_breadcrumbs_,task_np_policy_.attempts(),
         [&](const Eigen::Vector3d& p) {
           // A certified prefix can stop less than one frontier step from its start.
@@ -142,7 +171,7 @@ private:
         Eigen::Vector3d p; double h=ed->yaws_[i];
         if(!aspire_steps::select(*map,fd_->start_pt_,ed->points_[i],ed->frontiers_[i],
                                  ed->averages_[i],eligible,p,h,task_stop_and_plan_ &&
-                                 expl_manager_->ep_->drone_num_==1 && !task_return_.started()))continue;
+                                 expl_manager_->ep_->drone_num_==1 && !task_return_.started(), preferred))continue;
         const double cost=(ed->points_[i]-fd_->start_pt_).norm();
         if(cost<best){best=cost;goal=p;heading=h;}
       }

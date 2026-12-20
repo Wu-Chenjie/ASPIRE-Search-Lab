@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,6 +50,62 @@ bool voxelBox(Map& map, const V& low, const V& high, Check check) {
       for (int z = lo.z(); z <= hi.z(); ++z)
         if (!check(Eigen::Vector3i(x, y, z))) return false;
   return true;
+}
+
+// Distance between an axis-aligned voxel box and the body ellipsoid.
+// Match execution_safety._ellipsoid_distance in the radial/vertical plane.
+inline double bodyGap(const V& delta, double xy) {
+  constexpr double z = .30;
+  const double r = std::hypot(delta.x(), delta.y()), h = delta.z();
+  const double a2 = xy*xy, b2 = z*z;
+  if (r*r/a2 + h*h/b2 <= 1.) return 0.;
+  double t = std::max({xy*r-a2, z*h-b2, 0.});
+  for (int i=0; i<10; ++i) {
+    const double a = a2+t, b = b2+t;
+    const double fa = a2*r*r/(a*a), fb = b2*h*h/(b*b);
+    const double step = (fa+fb-1.)/(2.*(fa/a+fb/b));
+    t = std::max(0., t+step);
+    if (std::abs(step) <= 1e-12) break;
+  }
+  return std::hypot(r-a2*r/(a2+t), h-b2*h/(b2+t));
+}
+
+// Ranking only. The gateway uses an additional measured map and the
+// executor checks a newer map. A lower rank never removes a candidate.
+template<class Map>
+bool preferredStop(Map& map, const V& p, double xy) {
+  const double res = map.getResolution(), half = res*.5;
+  const double margin = std::min(.55, .25+half);
+  Eigen::Vector3i center, lo, hi;
+  map.posToIndex(p, center);
+  if (map.getInflateOccupancy(center) != 0) return false;
+  map.posToIndex(p.array()-margin, lo);
+  map.posToIndex(p.array()+margin, hi);
+  const V reach(xy+.55, xy+.55, .30+.55);
+  return voxelBox(map, p-reach, p+reach, [&](const Eigen::Vector3i& idx) {
+    const int state = map.getOccupancy(idx);
+    if (state == Map::FREE) return true;
+    if ((idx.array() >= lo.array()).all() && (idx.array() <= hi.array()).all()) return false;
+    const double band = state == Map::OCCUPIED ? .55 : margin-1e-4;
+    V point;
+    map.indexToPos(idx, point);
+    const V gap = ((point-p).cwiseAbs().array()-half).max(0.);
+    if (gap.squaredNorm() >= (xy+band)*(xy+band)) return true;
+    return bodyGap(gap,xy) >= band;
+  });
+}
+
+// Promote at most one member of RACER's original high-visibility set
+// before computing any cached tour edges. Keep the other views in order.
+template<class Map, class View>
+void preferView(Map& map, std::vector<View>& views, double xy, double decay) {
+  const int cutoff = views.front().visib_num_*decay;
+  for (auto it=views.begin(); it!=views.end() && it->visib_num_>cutoff; ++it) {
+    if (preferredStop(map,it->pos_,xy)) {
+      std::rotate(views.begin(),it,it+1);
+      break;
+    }
+  }
 }
 
 // Cheap proposal screen on the native map. Authorization still checks the
@@ -140,7 +197,8 @@ std::optional<V> homewardStep(const V& root, const V& home, Eligible eligible) {
 template<class Map, class Camera>
 Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, const V& target,
     double target_yaw, const std::vector<V>& alternatives, const std::vector<double>& headings,
-    const std::vector<V>& cells, const V& center, const V& radii, double speed, double yaw_rate) {
+    const std::vector<V>& cells, const V& center, const V& radii, double speed, double yaw_rate,
+    double terminal_radius=0.) {
   Observation best{target, target_yaw};
   if (cells.empty() || !target.allFinite() || !center.allFinite() ||
       (target - root).norm() <= max_observation_leg) return best;
@@ -152,6 +210,7 @@ Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, con
   if (live.empty()) return best;
   const int min_visible = std::min<int>(3, live.size());
   double best_time = 0.;
+  bool best_clear = false;
   auto consider = [&](const V& p, double heading, Source source) {
     const double distance = (p - root).norm();
     if (!(distance >= min_observation_leg && distance <= max_observation_leg + 1e-8) ||
@@ -169,9 +228,13 @@ Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, con
     if (visible < min_visible) return;
     const double turn = std::abs(std::remainder(heading - root_yaw, 2 * M_PI));
     const double time = std::max(distance / speed, turn / yaw_rate);
-    if (visible < best.visible || (visible == best.visible && time >= best_time) ||
-        !measuredLeg(map, root, p, radii, res)) return;
+    const bool clear = terminal_radius > 0. && preferredStop(map,p,terminal_radius);
+    if (best_clear && !clear) return;
+    if (clear == best_clear && (visible < best.visible ||
+        (visible == best.visible && time >= best_time))) return;
+    if (!measuredLeg(map, root, p, radii, res)) return;
     best = {p, heading, visible, source};
+    best_clear = clear;
     best_time = time;
   };
   for (size_t i = 0; i < alternatives.size(); ++i)
@@ -189,13 +252,14 @@ Observation refine(Map& map, Camera& camera, const V& root, double root_yaw, con
 
 template<class Map, class Eligible>
 bool select(Map& map, const V& root, const V& target, const std::vector<V>& cells,
-            const V& center, Eligible eligible, V& goal, double& yaw, bool prefer_level=false) {
+            const V& center, Eligible eligible, V& goal, double& yaw, bool prefer_level=false,
+            const std::function<bool(const V&)>& preferred={}) {
   // A descending prefix can repeatedly stop above unseen lower voxels.
   // Try the same bearing at the settled height before the sloped approach.
   if (prefer_level && target.allFinite() && target.z() < root.z()) {
     V level = target;
     level.z() = root.z();
-    if (select(map, root, level, cells, center, eligible, goal, yaw, false)) return true;
+    if (select(map, root, level, cells, center, eligible, goal, yaw, false, preferred)) return true;
   }
   const double res=map.getResolution();
   const V delta=target-root;
@@ -232,6 +296,7 @@ bool select(Map& map, const V& root, const V& target, const std::vector<V>& cell
     return double(good)/total;
   };
   const double fallback_yaw=yaw;double best=-1e9;
+  bool best_clear=false;
   // Symmetric bearings about the actual frontier, not about a world heading.
   for(double range : {reach,reach*.67,reach*.45})for(int i : {0,1,-1,2,-2,3,-3}) {
     const double angle=i*M_PI/9;
@@ -242,7 +307,10 @@ bool select(Map& map, const V& root, const V& target, const std::vector<V>& cell
     const V toward=center-p;
     const double h=toward.head<2>().norm()>.2?std::atan2(toward.y(),toward.x()):fallback_yaw;
     const double score=gain+1.2*views(p,h);
-    if(score>best){best=score;goal=p;yaw=h;}
+    const bool safe_stop=preferred && preferred(p);
+    if(safe_stop!=best_clear ? safe_stop : score>best){
+      best_clear=safe_stop;best=score;goal=p;yaw=h;
+    }
   }
   return best>-1e9;
 }

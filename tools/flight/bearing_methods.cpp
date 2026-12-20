@@ -108,6 +108,19 @@ bool FastExplorationManager::taskBearingRerank(const Eigen::Vector3d& pos,const 
   for(const auto& c:candidates)if(c.reachable && policy.admissibleCost(c.cost,base.cost) && c.cost<raw_best-1e-9){raw_best=c.cost;without_discount=c.id;}
   std::set<int> reachable_cues;
   for(int id:evaluating)for(const auto&c:candidates)if(c.reachable&&policy.admissibleCost(c.cost,base.cost)&&policy.explain(c,policy.cues.at({ep_->drone_id_-1,id}),now).value>0)reachable_cues.insert(id);
+#ifdef ASPIRE_EXECUTION_SAFETY
+  // Only order the two reachable lateral alternatives. Candidate IDs,
+  // evaluation budget and costs are unchanged. Strictly lower cost still wins.
+  const double xy=frontier_finder_->terminal_radius_;
+  if(xy>0. && policy.event_driven_static && candidates.size()>=2 &&
+     candidates[0].review_view && candidates[1].review_view &&
+     candidates[0].reachable && candidates[1].reachable){
+    auto preferred=[&](const racer_task::BearingCandidate& c){
+      return aspire_steps::preferredStop(*sdf_map_,Eigen::Vector3d(c.point.data()),xy);
+    };
+    if(!preferred(candidates[0]) && preferred(candidates[1]))std::swap(candidates[0],candidates[1]);
+  }
+#endif
   auto decision=task_bearing_policy_.choose(base,candidates,now);
   task_bearing_selected_cue_=decision.changed?decision.cue_id:-1;
   if(policy.persistent&&!policy.event_driven_static)for(int id:evaluating){

@@ -37,6 +37,8 @@ endforeach()
 """
 cm=cm.replace('install(TARGETS exploration_node',extra+'\ninstall(TARGETS task_recovery_probe search_racer exploration_node')
 cm=cm.replace('ament_target_dependencies(runtime_probe rclcpp std_msgs)','ament_target_dependencies(runtime_probe rclcpp std_msgs racer_interfaces nav_msgs sensor_msgs geometry_msgs visualization_msgs)')
+if a.execution_safety:
+    cm=cm.replace('ament_package()', 'target_compile_definitions(racer_algorithms PRIVATE ASPIRE_EXECUTION_SAFETY)\nament_package()')
 fsm = ' src/exploration_manager/fast_exploration_fsm.cpp'
 for enabled, folder, source, target, companion in (
     (a.map_probe, 'hm3d', 'native_map_probe', 'hm3d_map_probe', ''),

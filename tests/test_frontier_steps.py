@@ -35,6 +35,11 @@ def test_frontier_steps_run_after_bearing_on_settled_exploration_only(tmp_path):
                     '--execution-safety', '--consistent-inflation'], check=True)
     src = out / 'src/racer_core/src/exploration_manager'
     manager = (src / 'fast_exploration_manager.cpp').read_text()
+    finder = (src.parent / 'active_perception/frontier_finder.cpp').read_text()
+    assert 'aspire_steps::preferView(' in finder and 'peak->visib_num_ * max_decay' in finder
+    assert 'task_static_event_audit_ && ep_->drone_num_ == 1 && aspire_steps::enabled()' in manager
+    assert 'ViewNode::yd_, frontier_finder_->terminal_radius_' in manager
+    assert manager.index('if(evaluated>=8)') < manager.index('std::swap(candidates[0],candidates[1])') < manager.index('task_bearing_policy_.choose(')
     assert 'nh.param("sdf_map/obstacles_inflation", frontier_step_radius_, -1.0);' in manager
     assert 'sdf_map_->mp_' not in manager
     plan = manager[manager.index('int FastExplorationManager::planExploreMotion('):
