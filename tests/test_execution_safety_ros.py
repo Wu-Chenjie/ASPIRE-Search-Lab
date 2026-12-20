@@ -1117,7 +1117,7 @@ def test_brake_certificate_reuses_serialized_replacement(executor, monkeypatch, 
     assert json.loads(payload['replacement']) == node.safety_revision['trajectory']
 
 
-@pytest.mark.parametrize('state',['proposed','blocked','stale'])
+@pytest.mark.parametrize('state',['proposed','blocked','stale','short_ttl'])
 def test_static_proposal_records_original_maps_and_admission(executor,monkeypatch,tmp_path,state):
     import tools.research.frontier_baselines.live_ros2 as live
     monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
@@ -1126,7 +1126,7 @@ def test_static_proposal_records_original_maps_and_admission(executor,monkeypatc
     native=node.native_safety
     grid=node.safety_replica.map
     if state=='stale':native.stamp-=3.
-    if state=='blocked':native.state[:]=0
+    if state in ('blocked','short_ttl'):native.state[:]=0
     events=[]
     pos=np.array([4.,5.,1.5])
     agent=AdapterFixture(config={'static_pair':True},folder=tmp_path,id=0,epoch=0,
@@ -1138,11 +1138,12 @@ def test_static_proposal_records_original_maps_and_admission(executor,monkeypatc
     agent.reject=lambda row,reason:events.append(dict(kind='rejected',reason=reason))
     row=dict(traj_id=19,from_id=-1,boundary_progress=-1,order=3,knots=list(range(-3,6)),
              points=[pos.tolist()]*5,yaw_points=[0.]*5,yaw_dt=1.)
+    if state=='short_ttl':agent.last_sensor=executor.now()-.8
     live.NativeLeaseAgent.propose(agent,row)
     info,=[e for e in events if e['kind']=='native_admission']
     json.dumps(info,allow_nan=False)
     assert info['mapper_version']==grid.version and info['native_sequence']==native.sequence
-    assert info['depth_remaining_s']==pytest.approx(.9)
+    assert info['depth_remaining_s']==pytest.approx(.2 if state=='short_ttl' else .9)
     if state=='stale':
         assert info['native_remaining_s']<0 and info['reason']=='native_safety_map_stale'
         assert not info['trials'] and not list(tmp_path.iterdir()) and agent.pending is None
@@ -1150,6 +1151,11 @@ def test_static_proposal_records_original_maps_and_admission(executor,monkeypatc
     assert bool(agent.pending)==(state=='proposed')
     assert info['wall_s']>=sum(t['wall_s'] for t in info['trials'])
     assert info['trials'][-1]['stage']==('accepted' if agent.pending else 'continuous_prefix')
+    if state=='short_ttl':
+        # Leave time for authorization after checking the original halves.
+        search=info['trials'][0]['search']
+        assert search['probes']==0 and search['budget_s']==0.
+        assert [v['prefix_s'] for v in info['trials']]==[2.,1.,.5]
     with np.load(tmp_path/f"prefix-{'proposed' if agent.pending else 'rejected'}-19.npz") as snap:
         np.testing.assert_array_equal(snap['state'],grid.state)
         np.testing.assert_array_equal(snap['native_state'],native.state)

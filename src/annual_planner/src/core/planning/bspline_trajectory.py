@@ -94,7 +94,7 @@ def native_trajectory(packet):
     return result
 
 
-def _planning_stops(p,v,a,limits,terminal,stats):
+def _planning_stops(p,v,a,limits,terminal,stats,deadline):
     yield from brake_shapes(p,v,a,limits)
     if terminal is None:
         return
@@ -105,6 +105,8 @@ def _planning_stops(p,v,a,limits,terminal,stats):
     for step in (-1,1,-2,2,-3,3):
         for axis in (0,1):
             for z in (0.,-1/3,1/3):
+                if deadline is not None and time.monotonic()>=deadline:
+                    return
                 offset = np.array([0.,0.,z])
                 offset[axis] = step
                 offset *= terminal.runtime.resolution
@@ -120,7 +122,7 @@ def _planning_stops(p,v,a,limits,terminal,stats):
                 yield [T],[shifted]
 
 
-def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True, terminal=None, stats=None):
+def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_limits=True, terminal=None, stats=None, deadline=None):
     p,v,a,h,r=curve.sample(curve.duration);alpha=curve.yaw_acceleration(curve.duration)
     if max(np.linalg.norm(v),np.linalg.norm(a),abs(r),abs(alpha))<1e-5:
         if diagnostics is not None:diagnostics.append(dict(brake_s=0.,stage='stationary'))
@@ -130,7 +132,9 @@ def _brake_candidates(curve, runtime, diagnostics, *, check_path=True, check_lim
     if check_limits and not limits.accepts(curve):
         if stats is not None:stats['stage']='prefix_dynamics'
         return
-    for durations, coefficients in _planning_stops(p,v,a,limits,terminal,stats):
+    for durations, coefficients in _planning_stops(p,v,a,limits,terminal,stats,deadline):
+        if deadline is not None and time.monotonic()>=deadline:
+            return
         T = sum(durations)
         if diagnostics is not None:
             attempt=dict(brake_s=float(T),stage='dynamics')
@@ -200,35 +204,94 @@ def frontier_end_times(curve, runtime):
             break
 
 
-def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon=None, diagnostics=None, terminal=None):
+def _strict_end_times(curve, runtime, halves, full_safe, fallback_s, deadline, diagnostics):
+    """Use prefix probes to propose cuts only. Braking need not be monotone."""
+    start=time.monotonic()
+    left,right=(curve.duration if full_safe else 0.),curve.duration
+    probes=0
+    if not full_safe:
+        while probes<8 and time.monotonic()<deadline:
+            mid=(left+right)/2
+            if runtime.safe_curve(native_prefix(curve,mid)):
+                left=mid
+            else:
+                right=mid
+            probes+=1
+    # Changing the cut changes Bernstein subdivision. Retain every original
+    # half even outside the bracket; each cut repeats the whole certificate.
+    local=[left-.2*j for j in range(13)]
+    extra=[t for t in local if .5<=t<curve.duration and all(abs(t-h)>1e-9 for h in halves)]
+    search=dict(probes=probes,left_s=left,probe_wall_s=time.monotonic()-start,
+                local=len(extra),fallback_s=fallback_s,skipped=0,budget_s=max(0.,deadline-start))
+    if diagnostics is not None:diagnostics[0]['search']=search
+    # Under pressure, skip untested local cuts using the last trial's cost.
+    # The original cuts are already certified on these same maps.
+    cost=0.
+    remaining=sum(t>fallback_s for t in extra)
+    for t in sorted(halves+extra,reverse=True):
+        if t<=fallback_s:break
+        if t in halves:continue
+        now=time.monotonic()
+        remaining-=1
+        if now>=deadline or (remaining and cost*(remaining+1)>deadline-now):
+            search['skipped']+=1
+            continue
+        yield t
+        cost=time.monotonic()-now
+
+
+def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon=None, diagnostics=None, terminal=None, extra_deadline=None):
     """Authorize the longest tested native prefix with a known-free stop.
 
     If the reserve validator only depends on a fixed reaction horizon, pass
     that horizon to avoid rerunning it for each brake after the same prefix.
+    For strict static steps, extra_deadline bounds new trials on the
+    monotonic clock. Keep the original certificate until a longer stop
+    passes on the same maps. Diagnostics follow actual evaluation order.
     """
     frontier = getattr(runtime, 'frontier_sitl', False)
     stepped = frontier or os.environ.get('ASPIRE_FRONTIER_STEPS') == '1' and hasattr(runtime, 'safe_curve')
+    refine=(stepped and not frontier and not getattr(runtime,'relaxed_sitl',False)
+            and extra_deadline is not None and curve.duration>.5)
+    fallback=None
+    deadline=None
     if frontier:
         ends = frontier_end_times(curve,runtime)
     elif stepped:
-        # Take a conservative stop inside measured space instead of repeatedly
-        # testing nearly identical long candidates against an aging snapshot.
-        ends = [curve.duration]
-        while ends[-1] > .5:
-            ends.append(max(.5, ends[-1] * .5))
+        halves = [curve.duration]
+        while halves[-1] > .5:
+            halves.append(max(.5, halves[-1] * .5))
+        ends = halves
+        if refine:
+            def strict_times():
+                nonlocal deadline
+                # Original braking costs vary by orders of magnitude. Pay them
+                # first instead of predicting how much time to set aside.
+                for t in halves:
+                    yield t
+                    if fallback is not None:break
+                deadline=min(extra_deadline,time.monotonic()+.20)
+                yield from _strict_end_times(curve,runtime,halves[1:],full_safe,
+                                             fallback[1] if fallback else 0.,deadline,diagnostics)
+            ends=strict_times()
     else:
         ends = np.r_[curve.duration,np.arange(curve.duration-.25,.49,-.25)]
     limits_ok = None
     for end in ends:
+        optional=refine and end not in halves
         status = dict(prefix_s=float(end))
+        if optional:status['local']=True
         if diagnostics is not None:
             started=time.monotonic()
             diagnostics.append(status)
         try:
             prefix=curve if end==curve.duration else native_prefix(curve,float(end))
-            if stepped and not runtime.safe_curve(prefix):
-                status['stage']='continuous_prefix'
-                continue
+            if stepped:
+                safe=runtime.safe_curve(prefix)
+                if refine and end==curve.duration:full_safe=safe
+                if not safe:
+                    status['stage']='continuous_prefix'
+                    continue
             if not stepped and not runtime.safe_path(prefix.path()):
                 status['stage']='sampled_prefix'
                 continue
@@ -238,7 +301,12 @@ def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon
             reserve_before_brake = reserve_horizon is not None and prefix.duration > reserve_horizon
             if limits_ok is None:
                 limits_ok = motion_limits().accepts(curve)
-            for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,check_limits=not limits_ok,terminal=terminal,stats=status if attempts is not None else None):
+            for stopped, brake in _brake_candidates(prefix,runtime,attempts,check_path=not stepped,
+                    check_limits=not limits_ok,terminal=terminal,stats=status if attempts is not None else None,
+                    deadline=deadline if optional else None):
+                if optional and time.monotonic()>=deadline:
+                    if attempts is not None:attempts[-1]['stage']='extra_budget'
+                    break
                 if stepped and brake is not None and not runtime.safe_curve(brake):
                     status['stage']='continuous_brake'
                     status.pop('detail',None)
@@ -259,10 +327,21 @@ def safe_native_execution(curve, runtime, *, validate_stop=None, reserve_horizon
                             status['stage']=attempts[-1]['stage']
                         if reserve_before_brake: break
                         continue
+                if optional and time.monotonic()>=deadline:
+                    if attempts is not None:attempts[-1]['stage']='extra_budget'
+                    break
                 if attempts is not None:attempts[-1]['stage']='accepted'
                 status['stage']='accepted'
                 status.pop('detail',None)
+                if refine and not optional and end<curve.duration:
+                    fallback=stopped,float(end)
+                    fallback_status=status
+                    break
+                if fallback is not None:fallback_status['stage']='fallback'
                 return stopped,float(end)
+            if optional and time.monotonic()>=deadline:
+                status['stage']='extra_budget'
         finally:
             if diagnostics is not None:status['wall_s']=time.monotonic()-started
+    if fallback is not None:return fallback
     raise ValueError('No known-free native prefix with C2 stop')

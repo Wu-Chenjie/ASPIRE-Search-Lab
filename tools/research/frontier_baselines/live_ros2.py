@@ -464,6 +464,11 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
             if frontier:
                 checks.update(validate_stop=lambda c:stopping_reserve(c,0.,runtime),reserve_horizon=REACTION_HORIZON)
             elif self.safety_enabled and not moving and self.config.get('static_pair'):
+                if stepped and not runtime.relaxed_sitl:
+                    # Charge the original search first. Leave 250 ms for
+                    # authorization and execution feedback before the tighter TTL.
+                    spare=min(self.last_sensor+1.,self.native_safety.stamp+MAX_MAP_AGE)-self.now()
+                    checks['extra_deadline']=proposal_started+spare-.25
                 checks['terminal']=ExecutionCorridor(self.replica.map,self.native_safety,
                     margin=TRACKING_MARGIN+0.5*self.replica.map.resolution)
                 checks.update(validate_stop=lambda c:check_stop_headroom(

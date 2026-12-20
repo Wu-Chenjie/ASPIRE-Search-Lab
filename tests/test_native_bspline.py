@@ -189,3 +189,125 @@ def test_stepped_continuous_certification_skips_redundant_sampled_paths(monkeypa
     assert stopped.duration > used
     assert path_calls == []
     assert len(curve_calls) == 2
+
+
+def test_extra_stops_keep_nonmonotone_brakes_and_first_feasible_time(monkeypatch):
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    curve=native_trajectory(dict(order=3,knots=list(range(-3,8)),
+        points=[[.075*i,0,1.5] for i in range(7)],yaw_points=[0.]*7,yaw_dt=1.))
+    # Two legal islands. Neither the full endpoint nor the middle admits a stop.
+    def reserve(stopped):
+        end=sum(stopped.durations[:-1])
+        if abs(end-3.6)>.001 and abs(end-1.)>.001:raise ValueError('blocked reserve')
+    gate=SimpleNamespace(safe_curve=lambda c:True)
+    trace=[]
+    _,kept=safe_native_execution(curve,gate,validate_stop=reserve,diagnostics=trace,extra_deadline=np.inf)
+    assert kept==pytest.approx(3.6)
+    assert [z['prefix_s'] for z in trace]==pytest.approx([4.,2.,1.,3.8,3.6])
+    assert trace[2]['stage']=='fallback' and trace[-1]['stage']=='accepted'
+    assert trace[0]['search']['probes']==0
+
+
+def test_bisection_proposes_only_and_rechecks_left_against_both_gates(monkeypatch):
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    native=native_trajectory(dict(order=3,knots=list(range(-3,8)),
+        points=[[.075*i,0,1.5] for i in range(7)],yaw_points=[0.]*7,yaw_dt=1.))
+    checked=[]
+    def safe(c):
+        if c.method.endswith('prefix') or c is native:
+            checked.append(c.duration)
+            return c.duration<=3.
+        # A continuously safe prefix can still sweep a brake into unknown.
+        return c.sample(0.)[0][0] < native.sample(2.75)[0][0]
+    trace=[]
+    curve,kept=safe_native_execution(native,SimpleNamespace(safe_curve=safe),
+        diagnostics=trace,extra_deadline=np.inf)
+    assert trace[0]['search']['probes']==8 and trace[0]['search']['left_s']==pytest.approx(3.)
+    assert sum(abs(x-3.)<1.e-9 for x in checked)>=2
+    assert [q['prefix_s'] for q in trace]==pytest.approx([4.,2.,3.,2.8,2.6])
+    assert kept==pytest.approx(2.6)
+    np.testing.assert_allclose(curve.sample(kept)[:3],native.sample(kept)[:3],atol=1.e-9)
+
+
+@pytest.mark.parametrize('duration,limit,expected',[(4.,1.1,[4.,2.,1.]),(.35,.4,[.35]),(1.,.3,[1.,.5])])
+def test_no_extra_budget_keeps_all_original_candidates(monkeypatch,duration,limit,expected):
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    c=np.zeros((1,6,3));c[0,0]=[0,0,1.5]
+    curve=ContinuousTrajectory([duration],c,0.,0.,yaw_durations=[duration],yaw_segments=np.zeros((1,6)))
+    trace=[]
+    def run():
+        return safe_native_execution(curve,SimpleNamespace(safe_curve=lambda x:x.duration<=limit),
+            diagnostics=trace,extra_deadline=0.)
+    if limit<.5 and duration>.5:
+        with pytest.raises(ValueError,match='No known-free'):run()
+    else:assert run()[1]==pytest.approx(expected[-1])
+    assert [s['prefix_s'] for s in trace]==expected
+
+
+def test_late_local_stop_is_discarded_without_skipping_original_certificate(monkeypatch):
+    import core.planning.bspline_trajectory as planner
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    clock=[1.]
+    monkeypatch.setattr(planner,'time',SimpleNamespace(monotonic=lambda:clock[0]))
+    curve=ContinuousTrajectory([2.],np.zeros((1,6,3)),0.,0.,
+                               yaw_durations=[2.],yaw_segments=np.zeros((1,6)))
+    checked=[]
+    def reserve(c):
+        checked.append(c.duration)
+        if c.duration==2.:raise ValueError('unsafe full stop')
+        if c.duration>1.:clock[0]=2.
+    diagnostics=[]
+    _,kept=safe_native_execution(curve,SimpleNamespace(safe_curve=lambda c:True),
+        validate_stop=reserve,diagnostics=diagnostics,extra_deadline=1.5)
+    assert kept==1. and checked==pytest.approx([2.,1.,1.8])
+    assert diagnostics[1]['stage']=='accepted' and diagnostics[2]['stage']=='extra_budget'
+    assert diagnostics[0]['search']['skipped']>0
+
+
+def test_unproven_short_bracket_does_not_prune_nonmonotone_original_half(monkeypatch):
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    c=ContinuousTrajectory([3.2],np.zeros((1,6,3)),0.,0.,
+                           yaw_durations=[3.2],yaw_segments=np.zeros((1,6)))
+    # A larger cut can pass even though shorter midpoint boxes failed.
+    gate=SimpleNamespace(safe_curve=lambda x: x.duration<=.25 or x.duration==.5)
+    diag=[]
+    _,kept=safe_native_execution(c,gate,diagnostics=diag,extra_deadline=np.inf)
+    assert kept==.5 and diag[0]['search']['left_s']==.25
+    assert [r['prefix_s'] for r in diag]==[3.2,1.6,.8,.5]
+
+
+def test_slow_original_stop_consumes_optional_budget_first(monkeypatch):
+    import core.planning.bspline_trajectory as planner
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    clock=[0.]
+    monkeypatch.setattr(planner,'time',SimpleNamespace(monotonic=lambda:clock[0]))
+    curve=ContinuousTrajectory([2.],np.zeros((1,6,3)),0.,0.,
+                               yaw_durations=[2.],yaw_segments=np.zeros((1,6)))
+    checked=[]
+    def reserve(c):
+        checked.append(c.duration)
+        if c.duration==2.:raise ValueError('unsafe full stop')
+        clock[0]+=1.
+    diagnostics=[]
+    _,kept=safe_native_execution(curve,SimpleNamespace(safe_curve=lambda c:True),
+        validate_stop=reserve,diagnostics=diagnostics,extra_deadline=.9)
+    assert kept==1. and checked==[2.,1.]
+    assert diagnostics[0]['search']['budget_s']==0.
+
+
+def test_certified_local_cut_can_recover_rejected_original_sequence(monkeypatch):
+    import core.planning.bspline_trajectory as planner
+    monkeypatch.setenv('ASPIRE_FRONTIER_STEPS','1')
+    monkeypatch.setattr(planner,'time',SimpleNamespace(monotonic=lambda:0.))
+    curve=ContinuousTrajectory([2.],np.zeros((1,6,3)),0.,0.,
+                               yaw_durations=[2.],yaw_segments=np.zeros((1,6)))
+    checked=[]
+    def reserve(c):
+        checked.append(c.duration)
+        if abs(c.duration-1.2)>.001:raise ValueError('unsafe stop')
+    trace=[]
+    stopped,kept=safe_native_execution(curve,SimpleNamespace(safe_curve=lambda c:True),
+        validate_stop=reserve,diagnostics=trace,extra_deadline=1.)
+    assert checked==pytest.approx([2.,1.,.5,1.8,1.6,1.4,1.2])
+    assert stopped.duration==kept==pytest.approx(1.2)
+    assert trace[0]['search']['budget_s']==pytest.approx(.20)
