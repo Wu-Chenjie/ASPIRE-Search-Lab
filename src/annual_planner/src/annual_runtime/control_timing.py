@@ -24,7 +24,7 @@ class ControlTiming:
                 self.file = path.open('x', buffering=65536)
             except OSError as error:
                 logger.warning('Unable to open timing trace: %s', error)
-            if role == 'bridge' and self.file is not None:
+            if role in ('bridge', 'executor') and self.file is not None:
                 self.lines = SimpleQueue()
                 self.writer = threading.Thread(target=self._drain, daemon=True)
                 self.writer.start()
@@ -33,7 +33,7 @@ class ControlTiming:
     def event(self, kind, **fields):
         if self.file is not None:
             # Timestamp and detach the row here. A 64 KiB buffer flush
-            # must never wait on disk in the Offboard callback.
+            # must not delay a trajectory reference or an Offboard heartbeat.
             line = json.dumps(dict(event=kind, wall_ns=time.monotonic_ns(), **fields), separators=(',', ':'))+'\n'
             if self.writer is None:
                 self._write(line)

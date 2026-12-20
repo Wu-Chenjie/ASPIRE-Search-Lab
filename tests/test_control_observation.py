@@ -145,3 +145,30 @@ def test_bridge_timing_flush_does_not_hold_offboard_tick(tmp_path,monkeypatch):
         release.set()
         trace.close()
     assert [r['event'] for r in rows]==['trace_start','heartbeat_publish','trace_end']
+
+
+def test_executor_timing_flush_between_target_and_reference(tmp_path, monkeypatch):
+    blocked, release = threading.Event(), threading.Event()
+    events = []
+
+    def write(line):
+        event = json.loads(line)['event']
+        if event == 'target_publish':
+            blocked.set()
+            release.wait(2)
+        events.append(event)
+
+    monkeypatch.setattr(Path, 'open', lambda *a, **k: N(write=write, close=lambda: None))
+    trace = ControlTiming(tmp_path, 0, 'executor')
+    sent = []
+    pub = N(publish=sent.append)
+    try:
+        trace.publish(pub, 'target', 'target_publish', 11)
+        assert blocked.wait(1)
+        trace.publish(pub, 'reference', 'reference_publish', 11)
+        assert sent == ['target', 'reference']
+        assert events == ['trace_start']
+    finally:
+        release.set()
+        trace.close()
+    assert events == ['trace_start', 'target_publish', 'reference_publish', 'trace_end']
