@@ -105,6 +105,26 @@ def rotated_box(box, previous, current):
     return project_box(box, current, projection) if projection is not None else None
 
 
+def reproject_anchor_box(anchor_xyz, box, current):
+    """Reproject a 3D anchor into the current image plane to aid post-occlusion re-association."""
+    if anchor_xyz is None or current is None:
+        return None
+    xyz = np.asarray(anchor_xyz, float)
+    if xyz.shape != (3,) or not np.isfinite(xyz).all():
+        return None
+    cam_pt = current["rotation"].T @ (xyz - current["origin"])
+    if cam_pt[2] <= 0.2:
+        return None
+    uv = current["k"] @ cam_pt
+    cx, cy = uv[0] / uv[2], uv[1] / uv[2]
+    _, _, w, h = box
+    x = max(0.0, min(float(current["width"]) - w, cx - w * 0.5))
+    y = max(0.0, min(float(current["height"]) - h, cy - h * 0.5))
+    if not (0.0 <= cx <= current["width"] and 0.0 <= cy <= current["height"]):
+        return None
+    return (x, y, float(w), float(h))
+
+
 def project_box(box, current, projection):
     x, y, w, h = box
     pixels = np.array([[x, y, 1], [x + w, y, 1], [x, y + h, 1], [x + w, y + h, 1]], float).T
