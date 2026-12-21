@@ -60,3 +60,26 @@ def box_iou(a, b):
     bx, by, bw, bh = b
     area = max(0, min(ax + aw, bx + bw) - max(ax, bx)) * max(0, min(ay + ah, by + bh) - max(ay, by))
     return area / max(aw * ah + bw * bh - area, 1.0)
+
+
+def is_guardrail_border_artifact(box, image_shape, valid_depth_fraction=None, edge_margin_px=4):
+    """Distinguish narrow side/top guardrail artifacts from valid bottom-clipped people."""
+    x, y, w, h = box
+    height, width = image_shape[:2]
+    if w <= 0 or h <= 0 or width <= 0 or height <= 0:
+        return True
+    touches_bottom = (y + h) >= (height - edge_margin_px)
+    touches_side_or_top = (
+        x <= edge_margin_px
+        or (x + w) >= (width - edge_margin_px)
+        or y <= edge_margin_px
+    )
+    aspect = h / max(w, 1.0)
+    is_narrow_strip = aspect > 4.5 or aspect < 0.22
+    if touches_bottom and not touches_side_or_top and not is_narrow_strip:
+        return False
+    if touches_side_or_top and is_narrow_strip:
+        return True
+    if valid_depth_fraction is not None and np.isfinite(valid_depth_fraction) and valid_depth_fraction < 0.25:
+        return touches_side_or_top
+    return False
