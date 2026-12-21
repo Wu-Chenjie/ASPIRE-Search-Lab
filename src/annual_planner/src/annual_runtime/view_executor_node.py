@@ -116,6 +116,10 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
         )
         self.flight_fault = FlightSessionFault(self.id)
         self.seeds = json.loads(self.declare_parameter("fleet_starts", "[]").value)
+        self.stop_headroom = self.static_pair or (
+            os.environ.get("ASPIRE_FRONTIER_STEPS") == "1" and not relaxed_sitl_execution()
+        )
+        self.departing = False
         self.network_isolated = set()
         self.ref = np.array(json.loads(self.declare_parameter("start", "[]").value), float)
         self.bootstrap_target = self.ref.copy()
@@ -543,10 +547,11 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
             self.safety_hold_valid = True
             return
         reason = "remaining_corridor_changed" if fresh else "measured_map_stale"
-        if fresh and remaining_safe and not tracking_pressure and self.static_pair:
+        if fresh and remaining_safe and not tracking_pressure and self.stop_headroom:
             try:
                 self.departing = check_stop_headroom(
-                    self.curve, self.curve_time, corridor, WARNING_MARGIN, departing=self.departing
+                    self.curve, self.curve_time, corridor, WARNING_MARGIN, departing=self.departing,
+                    launch=None if self.static_pair else self.seeds[self.id],
                 )
             except ValueError as error:
                 remaining_safe = False
@@ -959,10 +964,11 @@ class ViewExecutor(GuardedC2Executor, StaticCancellationExecutor, Node):
                 detail = "mapper_age"
             elif not corridor.safe_curve(curve):
                 detail = "continuous_geometry"
-            elif self.static_pair:
+            elif self.stop_headroom:
                 try:
                     self.departing = check_stop_headroom(
-                        curve, 0.0, corridor, PLAN_MARGIN, departing=True
+                        curve, 0.0, corridor, PLAN_MARGIN, departing=True,
+                        launch=None if self.static_pair else self.seeds[self.id],
                     )
                 except ValueError as error:
                     detail = str(error)

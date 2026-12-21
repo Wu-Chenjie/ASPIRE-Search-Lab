@@ -173,10 +173,18 @@ private:
     header.write_text(replace_once(header.read_text(), at, '''  Eigen::Vector3d settled_reference_position_ = Eigen::Vector3d::Zero();
   double settled_reference_yaw_ = 0., settled_reference_stamp_ = -1.;
   double task_last_frontier_refresh_ = -1.;
+  int task_frontier_cluster_min_ = -1;
   int settled_reference_id_ = -2;
   bool task_frontier_refresh_needed_ = false;
   void settledReferenceFeedback(const std_msgs::Float64MultiArrayConstPtr& msg);
 '''+at))
+    at = '  nh.param("search/no_path_recovery", task_no_path_recovery_, false);'
+    text = replace_once(text, at, at + '''
+  nh.param("frontier/cluster_min", task_frontier_cluster_min_, -1);''')
+    text = replace_once(text, 'task_np_policy_.stalled(now)', '''(task_np_policy_.stalled(now) ||
+        (aspire_steps::enabled() && expl_manager_->ep_->drone_num_ == 1 &&
+         task_np_policy_.mapStalled(now,expl_manager_->sdf_map_->measured_voxels_,
+                                    task_frontier_cluster_min_)))''')
     at='  bool review = fd_->static_state_ && taskReviewReady();'
     text=replace_once(text, at, '''  if (live_execution_ && task_stop_and_plan_ && fd_->static_state_ &&
       (executed_id_ < 0 || executed_done_)) {

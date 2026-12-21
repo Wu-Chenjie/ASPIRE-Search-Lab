@@ -183,12 +183,14 @@ class PresenceConfig:
     active_age_s: float = 2.0
     max_capture_age_s: float = 1.5
     max_tracks: int = 128
+    min_mask_fraction: float = 0.005
 
     def __post_init__(self):
         validate_thresholds(
             self,
             counts={"min_frames": 2, "max_tracks": 1},
-            fractions=("min_confidence", "association_iou", "duplicate_iou", "duplicate_mask_iou"),
+            fractions=("min_confidence", "association_iou", "duplicate_iou", "duplicate_mask_iou",
+                       "min_mask_fraction"),
         )
         if self.retire_age_s < max(
             self.active_age_s, self.association_gap_s, self.lost_age_s, self.max_capture_age_s
@@ -302,6 +304,19 @@ class PresenceTracker:
     def at(self, ident):
         return self._by_id[ident]
 
+    def _steady_rgb(self, track):
+        # Isolated high scores on a fixture can span the whole confirmation
+        # interval. Count misses and weak masks in the actual processed frames.
+        first = track.rgb_hits[0]
+        total = 1
+        supported = 1
+        for stamp, rows in reversed(self.frames.items()):
+            if stamp * 1e-9 < first:
+                break
+            total += 1
+            supported += any(r["track_id"] == track.id and r["rgb_support"] for r in rows)
+        return 4 * supported >= 3 * total
+
     def retire(self, now):
         """Drop expired working state; keep compact confirmed facts separately."""
         retired = {t.id for t in self.tracks if now > t.last_capture_s + self.visual.retire_age_s}
@@ -395,6 +410,7 @@ class PresenceTracker:
         by_detection = {}
         by_track = {}
         depth_edges = set()
+        consecutive = set()
         masks = {i: mask_support(getattr(d, "mask", None)) for i, d in kept}
         projections = {}
         for t in self.tracks:
@@ -458,10 +474,13 @@ class PresenceTracker:
                             if projection is not None
                             else prior_mask
                         )
-                    if np.count_nonzero(projected[0] & current_mask[0]) < 0.10 * max(
-                        1, min(projected[1], current_mask[1])
-                    ):
+                    overlap = np.count_nonzero(projected[0] & current_mask[0])
+                    if overlap < 0.10 * max(1, min(projected[1], current_mask[1])):
                         continue
+                    # Use rotation-compensated mask IoU for consecutive frames.
+                    union = projected[1] + current_mask[1] - overlap
+                    if t.last_capture_ns == previous_ns and overlap >= 0.5 * union:
+                        consecutive.add((raw_index, t.id))
                 if translated:
                     if paired is None or t.paired_association is None or not has_overlap:
                         continue
@@ -484,14 +503,8 @@ class PresenceTracker:
             # an unambiguous mask from the immediately preceding capture.
             if len(matches) > 1 and stamp_ns - previous_ns <= 100_000_000:
                 recent = [t for t in matches if t.last_capture_ns == previous_ns]
-                if len(recent) == 1 and by_track[recent[0].id] == 1:
-                    prior = recent[0]
-                    if (
-                        box_iou(prior.box, d.box) >= self.visual.duplicate_iou
-                        and (mask_iou(prior.association_mask, getattr(d, "mask", None)) or 0.0)
-                        >= self.visual.duplicate_mask_iou
-                    ):
-                        matches = recent
+                if len(recent) == 1 and (raw_index, recent[0].id) in consecutive:
+                    matches = recent
             unique = len(matches) == 1 and by_track[matches[0].id] == 1
             if unique:
                 t = matches[0]
@@ -568,23 +581,30 @@ class PresenceTracker:
             # the same support interval. Do not assume the detector kept 60 Hz.
             frames = 1 + sum(ns * 1e-9 >= t.nav_hits[0] for ns in self.frames) if t.nav_hits else 0
             t.nav_supported = bool(frames and 5 * len(t.nav_hits) >= frames)
+            # Tiny segments still provide bearings. Only resolved RGB observations
+            # can establish presence, without requiring depth or a camera pose.
+            mask = masks[raw_index]
+            resolved = mask is None or mask[1] >= self.visual.min_mask_fraction * width * height
             associations.append(
                 dict(
                     track_id=t.id,
                     box=t.box,
                     confidence=t.confidence,
+                    rgb_support=resolved and t.confidence >= 0.5,
                     raw_index=raw_index,
                     nav_support_captures=len(t.nav_hits) if t.nav_supported else 0,
                     nav_support_first_s=t.nav_hits[0] if t.nav_hits else capture,
                 )
             )
-            t.rgb_hits = capture_support(t.rgb_hits, capture, t.confidence, self.visual)
+            t.rgb_hits = capture_support(t.rgb_hits, capture, t.confidence if resolved else 0., self.visual)
             if t.rgb_hits:
                 span = t.rgb_hits[-1] - t.rgb_hits[0]
                 if (
                     t.visual_state != "visually_confirmed"
+                    and t.rgb_hits[-1] == capture
                     and len(t.rgb_hits) >= self.visual.min_frames
                     and span + 1e-9 >= self.visual.min_span_s
+                    and self._steady_rgb(t)
                 ):
                     t.visual_state = "visually_confirmed"
                     t.visual_reason = "continuous_trusted_rgb"
@@ -601,7 +621,7 @@ class PresenceTracker:
                         rgb_span_s=span,
                     )
             elif t.visual_state != "visually_confirmed":
-                t.visual_reason = "rgb_confidence_below_gate"
+                t.visual_reason = "rgb_confidence_below_gate" if resolved else "insufficient_mask_area"
         for t in self.tracks:
             if t.id not in used:
                 t.lifecycle_state = "lost"

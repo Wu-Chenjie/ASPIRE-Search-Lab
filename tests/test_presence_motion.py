@@ -153,3 +153,19 @@ def test_lost_competitors_do_not_fragment_two_unique_consecutive_masks():
     for ms in range(1210,2080,30):
         assert frame(ms,view())==[3,4]
     assert [t.id for t in tracker.tracks if t.visual_state=='visually_confirmed']==[3,4]
+
+
+def test_camera_turn_uses_projected_mask_when_a_lost_source_competes():
+    tracker = PresenceTracker()
+    def frame(ms, pose, x):
+        mask = np.zeros((240, 320), bool)
+        mask[80:170, x:x+40] = True
+        rows = tracker.observe_rgb([PersonMask((x, 80, 40, 90), .85, mask)],
+                                   ms * 1_000_000, 320, 240, ms / 1000, view=pose)
+        return rows[0]["id"]
+
+    assert frame(1000, view(), 140) == 1
+    assert frame(1150, None, 140) == 2
+    assert frame(1180, view(), 140) == 2
+    # The previous raw mask has IoU 0.6. Only its projected position is current.
+    assert frame(1210, view(.05), 130) == 2

@@ -380,7 +380,7 @@ PLAN_MARGIN = TRACKING_MARGIN + .30
 WARNING_MARGIN = TRACKING_MARGIN + .21
 
 
-def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
+def check_stop_headroom(curve, progress, corridor, margin, *, departing=False, launch=None):
     """Check the continuous suffix and a latency-delayed stop on this map."""
     m = corridor.runtime
     rx, rz = m.clearance/m.metric[0], m.clearance/m.metric[2]
@@ -446,6 +446,13 @@ def check_stop_headroom(curve, progress, corridor, margin, *, departing=False):
     if escape and progress == 0. and np.linalg.norm(curve.sample(0.)[1]) > 1e-5:
         raise ValueError('departure_requires_stationary_root')
     endpoint = curve.sample(curve.duration)[0]
+    # A fixed launch hover can be exactly one tracking margin from a wall.
+    # Its approach must still pass the strict corridor and latency-delayed stop.
+    if launch is not None and np.linalg.norm(endpoint - launch) <= TRACKING_MARGIN:
+        if not corridor.safe_curve(curve, progress):
+            raise ValueError('unsafe_launch_approach')
+        stopping_reserve(curve, progress, corridor)
+        return False
     terminal = ExecutionCorridor(m,corridor.native, min(margin,TRACKING_MARGIN+cell))
     if not terminal.box_safe(endpoint,endpoint) or not clear(endpoint[None,:], False):
         raise ValueError('insufficient_terminal_map_headroom')

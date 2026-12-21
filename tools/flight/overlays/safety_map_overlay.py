@@ -9,6 +9,11 @@ from .optimizer_overlay import replace_once
 
 
 def apply(core):
+    sdf = core / 'include/plan_env/sdf_map.h'
+    anchor = '  int getVoxelNum();'
+    sdf.write_text(replace_once(sdf.read_text(), anchor, anchor + '''
+  int measured_voxels_ = 0;
+'''))
     header = core / 'include/plan_env/map_ros.h'
     text = header.read_text()
     anchor = '#include <pcl_conversions/pcl_conversions.h>'
@@ -71,13 +76,17 @@ def apply(core):
     data[7 + axis] = shape[axis];
   }
   // Same x-major, z-fastest address convention as the native SDFMap buffer.
+  int measured = 0;
   for (int x = 0; x < shape[0]; ++x)
     for (int y = 0; y < shape[1]; ++y)
       for (int z = 0; z < shape[2]; ++z) {
         const Eigen::Vector3i idx(x, y, z);
-        data[10 + map_->toAddress(idx)] = map_->getOccupancy(idx) +
+        const int occupancy = map_->getOccupancy(idx);
+        measured += occupancy != SDFMap::UNKNOWN;
+        data[10 + map_->toAddress(idx)] = occupancy +
             (map_->getInflateOccupancy(idx) > 0 ? 4 : 0);
       }
+  map_->measured_voxels_ = measured;
   auto& trace = executionSafetyMapTrace();
   if (trace.enabled()) trace.record(22, 0., 0, 0, execution_safety_map_seq_, input_stamp_seconds);
   execution_safety_map_pub_->publish(message);

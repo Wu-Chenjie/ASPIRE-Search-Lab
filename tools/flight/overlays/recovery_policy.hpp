@@ -35,6 +35,8 @@ class RecoveryPolicy {
   double next_=0;
   double first_failure_=-1.;
   std::optional<Point> recovery_origin_;
+  double last_map_progress_=-1.;
+  int measured_at_progress_=0;
   void remember(const Point& p,double now) {
     bad_.erase(std::remove_if(bad_.begin(),bad_.end(),[now](const Bad& b){return b.until<=now;}),bad_.end());
     for(auto& b:bad_)if(distance(p,b.p)<.5){b.until=now+15.;return;}
@@ -46,6 +48,16 @@ public:
   int failures() const{return failures_;}
   bool stalled(double now) const {
     return active_ && now-first_failure_>=kNoProgressSeconds;
+  }
+  // An authorized retreat can clear local retry state without advancing the
+  // search. Keep the measured-map clock across those short recovery cycles.
+  bool mapStalled(double now,int measured,int cluster_min) {
+    if(!active_ || measured<=0 || cluster_min<0)return false;
+    if(last_map_progress_<0. || measured-measured_at_progress_>cluster_min) {
+      measured_at_progress_=measured;
+      last_map_progress_=now;
+    }
+    return now-last_map_progress_>=kNoProgressSeconds;
   }
   void failed(const Point& p,double now) {
     remember(p,now);

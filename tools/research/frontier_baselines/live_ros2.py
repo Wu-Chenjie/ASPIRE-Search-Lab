@@ -790,7 +790,9 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                     validate_stop=lambda c: stopping_reserve(c, 0.0, runtime),
                     reserve_horizon=REACTION_HORIZON,
                 )
-            elif self.safety_enabled and not moving and self.config.get("static_pair"):
+            elif self.safety_enabled and not moving and (
+                self.config.get("static_pair") or (stepped and not runtime.relaxed_sitl)
+            ):
                 checks["terminal"] = ExecutionCorridor(
                     self.replica.map,
                     self.native_safety,
@@ -798,7 +800,8 @@ class NativeLeaseAgent(StaticCancelGateway, Node):
                 )
                 checks.update(
                     validate_stop=lambda c: check_stop_headroom(
-                        c, 0.0, runtime, PLAN_MARGIN, departing=True
+                        c, 0.0, runtime, PLAN_MARGIN, departing=True,
+                        launch=None if self.config.get("static_pair") else self.seeds[self.id],
                     )
                 )
             curve, native_duration = safe_native_execution(curve, runtime, **checks)

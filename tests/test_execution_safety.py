@@ -504,6 +504,27 @@ def test_depot_wall_departure_requires_nondecreasing_gap_and_full_stop():
         check_stop_headroom(dip,0.,corridor,PLAN_MARGIN,departing=True)
 
 
+def test_depot_launch_approach_requires_strict_clearance_and_a_stop():
+    from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
+    runtime, native = maps()
+    runtime.state[:, 3, :] = 1
+    runtime.rebuild()
+    corridor = ExecutionCorridor(runtime, native)
+    home = np.array([4.5, 1.2 + .85, 2.2])
+    c = np.zeros((6, 3))
+    c[0] = home + [0., .6, 0.]
+    c[3:, 1] = np.array([10., -15., 6.]) * -.6
+    curve = ContinuousTrajectory([5.], [c], 0., 0.)
+    assert corridor.safe_curve(curve)
+    with pytest.raises(ValueError, match="headroom"):
+        check_stop_headroom(curve, 0., corridor, PLAN_MARGIN, launch=c[0])
+    assert not check_stop_headroom(curve, 0., corridor, PLAN_MARGIN, launch=home)
+    runtime.state[:, 4, :] = 1
+    runtime.rebuild()
+    with pytest.raises(ValueError, match="unsafe_launch_approach"):
+        check_stop_headroom(curve, 0., corridor, PLAN_MARGIN, launch=home)
+
+
 def test_unknown_ceiling_keeps_strict_tube_and_terminal_margin():
     from core.planning.execution_safety import check_stop_headroom, PLAN_MARGIN
     runtime,native=maps()

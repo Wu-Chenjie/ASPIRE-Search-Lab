@@ -3,6 +3,25 @@
 #include <iostream>
 using namespace racer_task;
 int main() {
+  // Depot 07 repeatedly accepted long retreats to the same observed pocket.
+  // The map gained only two voxels in more than 100 s (cluster_min = 5).
+  {
+    RecoveryPolicy loop;
+    const Point wall{-5.,3.,1.6},root{-3.6,3.,1.6},retreat{-3.6,4.7,1.6};
+    auto blocked=[&](double now) {
+      for(int i=0;i<3;++i)loop.failed(wall,now);
+    };
+    blocked(1031.);
+    assert(!loop.mapStalled(1031.,39182,5));
+    loop.recoveryActivated(root);
+    loop.settled(retreat,.6);
+    assert(!loop.active() && !loop.mapStalled(1131.,39184,5));
+    blocked(1131.);
+    assert(!loop.stalled(1131.) && loop.mapStalled(1131.,39184,5));
+    assert(!loop.mapStalled(1132.,39188,5));
+    assert(!loop.mapStalled(1231.,39193,5));
+    assert(loop.mapStalled(1232.,39193,5));
+  }
   // Settled roots of the occluded and empty room loops. A retreat to the
   // launch point must not erase the failed view, retry parity or deadline.
   for(const Point& edge : {Point{.038773,.292699,2.050177},Point{-.025710,-.415675,1.986410}}) {

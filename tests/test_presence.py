@@ -16,7 +16,7 @@ def surface(box=(10,10,30,80)):
 def confirm(t):
     for s in np.arange(10,11,.2):rgb(t,float(s))
 
-def test_visual_confirmation_ignores_mask_depth_transform_and_only_fires_once():
+def test_visual_confirmation_without_depth_or_transform_only_fires_once():
     t=PresenceTracker()
     for s in np.arange(10,12,.2):
         rgb(t,float(s));t.reject_localization(round(s*1e9),s+.01,'missing_depth');t.reject_bearing(round(s*1e9),s+.01,'missing_tf')
@@ -56,6 +56,41 @@ def test_one_box_low_confidence_and_empty_misses_never_form_confirmation():
     for s in (10.4,10.6,10.8,11.,11.2):rgb(t,s,[detection(.4)])
     assert all(x.visual_state=='person_candidate' for x in t.tracks)
     assert not any(e['event']=='visual_confirmed' for e in t.events)
+
+
+@pytest.mark.parametrize("weak", [[], [detection(.4)]])
+def test_sparse_high_scores_at_60hz_do_not_confirm_a_fixture(weak):
+    tracker = PresenceTracker()
+    for i in range(49):
+        rgb(tracker, 10 + i / 60, [detection()] if i % 4 == 0 else weak)
+    assert len(tracker.at(1).rgb_hits) == 13
+    assert tracker.at(1).visual_state == "person_candidate"
+    for i in range(49, 172):
+        rgb(tracker, 10 + i / 60)
+    assert tracker.at(1).visual_state == "visually_confirmed"
+    assert sum(e["event"] == "visual_confirmed" for e in tracker.events) == 1
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_tiny_high_confidence_masks_keep_bearings_without_confirming(scale):
+    tracker = PresenceTracker()
+    width, height = 320 * scale, 240 * scale
+    box = (110 * scale, 80 * scale, 20 * scale, 30 * scale)
+    mask = np.zeros((height, width), bool)
+    mask[80*scale:110*scale, 110*scale:116*scale] = True
+    for i in range(61):
+        tracker.observe_rgb([PersonMask(box, .86, mask)], round((10+i/60)*1e9),
+                            width, height, 10+i/60)
+    track = tracker.at(1)
+    assert track.nav_supported and not track.rgb_hits
+    assert track.visual_state == "person_candidate"
+    mask[80*scale:110*scale, 110*scale:130*scale] = True
+    for i in range(1, 41):
+        tracker.observe_rgb([PersonMask(box, .86, mask)], round((11+i/60)*1e9),
+                            width, height, 11+i/60)
+    assert track.visual_state == "visually_confirmed"
+    assert track.confirmed_capture_s >= 11.6
+
 
 def test_localization_recovers_then_loss_clears_current_point_not_visual_history():
     t=PresenceTracker()
