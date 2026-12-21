@@ -9,6 +9,8 @@
 | C · 深度相机 | [相机包](src/aspire_camera)、[ROS 桥接](src/aspire_camera/gazebo.py) | `tests/test_rgbd_scene.py`、`tests/test_rgbd_registration.py` |
 | D · 地图与场景 | [房间定义](tools/scenarios/room.json)、[世界生成器](tools/scenarios/room.py)、[HM3D 导入](tools/hm3d/prepare.py) | `tests/test_team_boundaries.py`、`tests/test_person_scene.py` |
 
+2026-12-21 的[实验问题、原因猜想与验证分工](docs/EXPERIMENT-ISSUES-20261221.md)可按角色查阅，分为[统筹](docs/EXPERIMENT-ISSUES-20261221.md#统筹)、[A 规划](docs/EXPERIMENT-ISSUES-20261221.md#a-规划与仿真)、[B 视觉](docs/EXPERIMENT-ISSUES-20261221.md#b-视觉与人员观测)、[C 相机](docs/EXPERIMENT-ISSUES-20261221.md#c-相机与配准)、[D 场景](docs/EXPERIMENT-ISSUES-20261221.md#d-地图与场景)和[硬件](docs/EXPERIMENT-ISSUES-20261221.md#硬件)。
+
 日常改动从 `main` 开短分支，如 `b/vision-confidence` 或 `d/room-layout`。提交 PR 时附上验证命令和结果。改动话题、坐标、时间戳或场景格式时，同步更新接口说明，并请数据提供方和使用方共同复核。合并前跑一次全套主机测试。[接口与验收](docs/TEAM-INTERFACES.md)
 
 ## 目录结构与交接导航
