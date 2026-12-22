@@ -57,6 +57,8 @@ Depot 07 常规启动的 RGB-D 分辨率为 320×240，建图投影步长默认�
 
 Depot 07 默认在 CUDA GPU 上运行 RF-DETR-Seg Nano，使用 CUDA Graph、FP32 和 batch 1。团队运行机的权重位于 `/opt/aspire/assets/rf-detr-seg-nano.pt`。已验证环境为 Python 3.12、`rfdetr==1.12.1`、`torch==2.11.0+cu128` 和 `torchvision==0.26.0+cu128`。其他安装位置可用 `ASPIRE_DETECTOR_PYTHON_PATH` 指定。人员候选阈值取自 Depot 07 的 625 张校准图（0.2918）。识别节点将逐人可见掩膜交给现有的跟踪、RGB-D 定位和注册表。相机帧率与采样间隔由上面的两个参数独立控制。
 
+离线检查环境语义时，调用 [RFDETRPersonDetector](src/person_search/rfdetr.py) 的 `people, environment = detector.detect_scene(rgb, environment_confidence=0.5)`。一次推理分别返回人员和其余 COCO 类别的实例。环境实例保留 `class_id`、`semantic_class`、`confidence`、像素框 `box` 和原图尺寸的 `mask`。环境阈值默认 0.5，尚未在 Depot 07 标定。人员阈值独立不变。常规飞行继续调用 `detect(rgb)`，环境实例不进入人员跟踪、注册表或 RACER。
+
 用 `ASPIRE_DETECTOR=yolo11n-seg` 可复跑 YOLO。已有显式指定 `ASPIRE_SEG_WEIGHTS` 或 `ASPIRE_DETECTOR_MANIFEST` 的 YOLO 命令仍可直接使用。若 RF-DETR 官方权重放在其他目录，同时传入 `ASPIRE_DETECTOR=rfdetr-seg-nano` 和 `ASPIRE_SEG_WEIGHTS`。
 
 默认传入 `--rviz`，最多运行 1,800 仿真秒，确认返航后提前结束。用 `ASPIRE_SIM_SECONDS=180` 可复跑原来的短时检查。墙钟看门狗时限为仿真秒数的 4 倍，外层超时另留 70 秒用于退出。运行期间在运行机上打开 [RViz 浏览器视图](http://127.0.0.1:18680/vnc.html?autoconnect=true&resize=scale)。远程观看时通过已有 SSH 连接将本机端口转发到运行机的 `127.0.0.1:18680`。

@@ -1,4 +1,4 @@
-"""RF-DETR-Seg Nano person masks in the original RGB camera coordinates."""
+"""RF-DETR-Seg Nano person and optional COCO masks in RGB camera coordinates."""
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
@@ -36,18 +36,38 @@ class RFDETRPersonDetector:
                     rfdetr_version=version('rfdetr'), warmup_image_discarded=True)
 
     def detect(self, rgb):
+        people, _ = self._detect(rgb, self.thresholds)
+        return people
+
+    def detect_scene(self, rgb, *, environment_confidence=0.5):
+        """Return (people, other COCO instances) from a single prediction."""
+        from rfdetr import ClassThresholds
+
+        thresholds = ClassThresholds({'person': PERSON_CONFIDENCE}, default=environment_confidence)
+        return self._detect(rgb, thresholds)
+
+    def _detect(self, rgb, thresholds):
         if rgb.dtype != np.uint8 or rgb.ndim != 3 or rgb.shape[2] != 3:
             raise ValueError('Expected an RGB uint8 image')
-        result = self.predictor.predict(rgb, threshold=self.thresholds, include_source_image=False)
+        result = self.predictor.predict(rgb, threshold=thresholds, include_source_image=False)
         if not len(result):
-            return []
+            return [], []
         if result.mask is None or result.mask.shape != (len(result), *rgb.shape[:2]):
             raise ValueError('RF-DETR masks must match the original RGB image')
-        people = []
-        for box, confidence, label, mask in zip(result.xyxy, result.confidence,
-                                                result.data['class_name'], result.mask):
-            if label == 'person' and mask.any():
-                x1, y1, x2, y2 = map(float, box)
-                people.append(PersonMask((x1, y1, x2 - x1, y2 - y1), float(confidence),
-                                         mask.astype(bool, copy=False)))
-        return people
+        people, environment = [], []
+        for box, confidence, label, class_id, mask in zip(
+            result.xyxy, result.confidence, result.data['class_name'], result.class_id, result.mask
+        ):
+            if not mask.any():
+                continue
+            x1, y1, x2, y2 = map(float, box)
+            # Person tracking uses local ID 0. Keep native COCO IDs on the separate scene output.
+            person = label == 'person'
+            instance = PersonMask((x1, y1, x2 - x1, y2 - y1), float(confidence),
+                                  mask.astype(bool, copy=False), class_id=0 if person else int(class_id),
+                                  semantic_class=str(label))
+            if person:
+                people.append(instance)
+            else:
+                environment.append(instance)
+        return people, environment
