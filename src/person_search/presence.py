@@ -57,18 +57,18 @@ def duplicate_detection(a, b, box_threshold, mask_threshold):
 
 def attached_fragment(part, body, depth):
     """Suppress small side segments only at a measured, continuous seam."""
-    if depth is None or part.confidence >= 0.6 or body.confidence < 0.7:
+    if depth is None or part.confidence >= body.confidence or part.confidence >= 0.75 or body.confidence < 0.60:
         return False
     x, y, w, h = part.box
     bx, by, bw, bh = body.box
-    if h > 0.35 * bh or w > 0.55 * bw or not (by <= y + h / 2 <= by + 0.5 * bh):
+    if h > 0.40 * bh or w > 0.60 * bw or not (by <= y + h / 2 <= by + 0.55 * bh):
         return False
     if not (x <= bx <= x + w or x <= bx + bw <= x + w):
         return False
     a, b = getattr(part, "mask", None), getattr(body, "mask", None)
     if a is None or b is None or a.shape != depth.shape or b.shape != depth.shape:
         return False
-    if np.count_nonzero(a) > 0.2 * np.count_nonzero(b):
+    if np.count_nonzero(a) > 0.25 * np.count_nonzero(b):
         return False
     from scipy.ndimage import binary_dilation
 
@@ -78,7 +78,7 @@ def attached_fragment(part, body, depth):
     right = b & ~a & valid
     edge = depth[left & binary_dilation(right, iterations=3)]
     other = depth[right & binary_dilation(left, iterations=3)]
-    return min(edge.size, other.size) >= 3 and abs(np.median(edge) - np.median(other)) <= 0.15
+    return min(edge.size, other.size) >= 3 and abs(np.median(edge) - np.median(other)) <= 0.20
 
 
 def rotation_projection(previous, current):
@@ -103,6 +103,26 @@ def rotated_box(box, previous, current):
         return tuple(box)
     projection = rotation_projection(previous, current)
     return project_box(box, current, projection) if projection is not None else None
+
+
+def reproject_anchor_box(anchor_xyz, box, current):
+    """Reproject a 3D anchor into the current image plane to aid post-occlusion re-association."""
+    if anchor_xyz is None or current is None:
+        return None
+    xyz = np.asarray(anchor_xyz, float)
+    if xyz.shape != (3,) or not np.isfinite(xyz).all():
+        return None
+    cam_pt = current["rotation"].T @ (xyz - current["origin"])
+    if cam_pt[2] <= 0.2:
+        return None
+    uv = current["k"] @ cam_pt
+    cx, cy = uv[0] / uv[2], uv[1] / uv[2]
+    _, _, w, h = box
+    x = max(0.0, min(float(current["width"]) - w, cx - w * 0.5))
+    y = max(0.0, min(float(current["height"]) - h, cy - h * 0.5))
+    if not (0.0 <= cx <= current["width"] and 0.0 <= cy <= current["height"]):
+        return None
+    return (x, y, float(w), float(h))
 
 
 def project_box(box, current, projection):
@@ -146,7 +166,13 @@ def mask_support(mask):
 
 
 def capture_support(hits, capture, confidence, config):
-    pruned = [s for s in hits if capture <= s + config.max_gap_s]
+    max_window_s = getattr(config, "max_confirm_window_s", None)
+    pruned = [
+        s
+        for s in hits
+        if capture <= s + config.max_gap_s
+        and (max_window_s is None or capture <= s + max_window_s)
+    ]
     return pruned + [capture] if confidence >= config.min_confidence else pruned
 
 
@@ -172,7 +198,8 @@ class PresenceConfig:
     min_confidence: float = 0.70
     min_frames: int = 4
     min_span_s: float = 0.6
-    max_gap_s: float = 2.0
+    max_gap_s: float = 1.5
+    max_confirm_window_s: float = 2.5
     association_gap_s: float = 2.0
     association_iou: float = 0.30
     duplicate_iou: float = 0.60
